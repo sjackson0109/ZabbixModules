@@ -1,6 +1,12 @@
 // Q-BRIDGE-MIB + BRIDGE-MIB walk -> canonical "vlan" rows.
 // Port bitmaps are indexed by bridge port, mapped to interfaces through
 // dot1dBasePortIfIndex. Bitmaps are MSB-first: bit 0 of octet 0 is port 1.
+//
+// opts (optional):
+//   pvidIndex: 'ifindex' for an agent that indexes dot1qPortVlanTable (PVID and acceptable frame types) by ifIndex
+//     although Q-BRIDGE-MIB indexes it by bridge port, as HPE Comware 7 does while its bitmaps still follow the
+//     bridge port. Its rows are moved to their bridge ports through dot1dBasePortIfIndex; a row for an interface
+//     that is no bridge port is dropped.
 
 var QB = {
     staticName: '1.3.6.1.2.1.17.7.1.4.3.1.1',
@@ -47,7 +53,20 @@ function vlanMembers(membership, port) {
     return membership.hasOwnProperty(port) ? membership[port].slice() : [];
 }
 
-function normaliseVlan(walk, env) {
+// {bridgePort: entry} from a dot1qPortVlanTable column an agent indexed by ifIndex.
+function vlanByBridgePort(column, bridgePorts) {
+    var port = {}, out = {}, k;
+    for (k in bridgePorts) {
+        if (bridgePorts.hasOwnProperty(k)) { port[String(NE.int(bridgePorts[k]))] = k; }
+    }
+    for (k in column) {
+        if (column.hasOwnProperty(k) && port.hasOwnProperty(k)) { out[port[k]] = column[k]; }
+    }
+    return out;
+}
+
+function normaliseVlan(walk, env, opts) {
+    opts = opts || {};
     var t = {}, key;
     for (key in QB) {
         if (QB.hasOwnProperty(key)) { t[key] = NE.table(walk, QB[key]); }
@@ -58,6 +77,10 @@ function normaliseVlan(walk, env) {
     }
     var uids = NE.interfaceIndex(walk, env, true);
     var bridgePorts = NE.table(walk, NE.BRIDGE_PORT_IFINDEX);
+    if (opts.pvidIndex === 'ifindex') {
+        t.pvid = vlanByBridgePort(t.pvid, bridgePorts);
+        t.frameTypes = vlanByBridgePort(t.frameTypes, bridgePorts);
+    }
     var sEgress = vlanBitmaps(t.staticEgress, false), sUntagged = vlanBitmaps(t.staticUntagged, false);
     var sForbidden = vlanBitmaps(t.staticForbidden, false);
     var cEgress = vlanBitmaps(t.currentEgress, true), cUntagged = vlanBitmaps(t.currentUntagged, true);

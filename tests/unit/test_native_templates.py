@@ -397,6 +397,10 @@ def test_template_names_follow_the_convention():
 
 
 COMPONENT_DATASETS = {"Port Capability": "port_capability", "Hardware Health": "hardware"}
+# Vendor templates ship Port Capability disabled: the vendors whose switches were captured do not implement MAU-MIB.
+# The exceptions are series whose vendor documents MAU-MIB.
+MAU_DOCUMENTED = {"ne_cisco_catalyst_ios_xe_switch": "Cisco's MIB support lists name MAU-MIB for the Catalyst 9200, "
+                                                     "9300, 9400 and 9500."}
 
 
 def test_port_capability_ships_disabled_in_vendor_templates_only():
@@ -406,7 +410,10 @@ def test_port_capability_ships_disabled_in_vendor_templates_only():
     assert generic and all("status" not in i for i in generic)
     assert "disabled" not in GEN.PROFILES[0]
     for profile in VENDOR:
-        assert "Port Capability" in profile["disabled"], profile["template"]
+        assert ("Port Capability" in profile.get("disabled", [])) != (profile["template"] in MAU_DOCUMENTED), \
+            profile["template"]
+        if not profile.get("disabled"):
+            continue
         off = [{"tag": "dataset", "value": COMPONENT_DATASETS[c]} for c in profile["disabled"]]
         template = exported[profile["template"]]
         items = [i for i in template["items"] if any(tag in i["tags"] for tag in off)]

@@ -46,6 +46,15 @@ WALK_FAILURES = (("Timeout while retrieving data|partial data received", "walk_p
 PARTIAL_AT_OID = "partial data received.*OID[^0-9]*{oid}([^0-9]|$)"
 
 
+def belongs(entry: dict, template: str) -> bool:
+    """Whether a datasets.json producer belongs to a template: one with a templates list belongs to those templates
+    only; one without belongs to every template except those in its exclude_templates list. qualify.py applies the same
+    rule."""
+    if "templates" in entry:
+        return template in entry["templates"]
+    return template not in entry.get("exclude_templates", [])
+
+
 def collection_failure(walk: list[str]) -> list[dict]:
     """The raw walk item's "Check for not supported value" steps, first match wins. Each turns Zabbix's error into a
     fixed value: the failure marker, a class and, for a walk that stopped part-way, which of the walk's own OIDs it

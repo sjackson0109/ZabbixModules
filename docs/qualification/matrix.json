@@ -50,7 +50,7 @@
     },
     {
       "vendor": "Cisco",
-      "family": "Catalyst (IOS / IOS-XE)",
+      "family": "Catalyst (IOS / IOS XE)",
       "model": null,
       "firmware": null,
       "states": {
@@ -64,9 +64,251 @@
         "hardware": "Unqualified",
         "poe": "Unqualified"
       },
-      "limitations": "No captured walk yet. LLDP needs lldp run; PVST+ STP and VLAN data need per-VLAN contexts; CDP is not read yet.",
+      "limitations": "Any model or firmware without its own row below is unqualified. LLDP needs lldp run. Spanning tree is read for VLAN 1 only: per-VLAN instances need SNMP contexts, which native items cannot select. CDP is not read.",
       "evidence": [],
       "qualified_on": null
+    },
+    {
+      "vendor": "Cisco",
+      "family": "Catalyst IOS",
+      "model": "WS-C2960X-48FPS-L",
+      "firmware": "15.0(2a)EX5",
+      "states": {
+        "interfaces": "Public capture tested",
+        "entity": "Public capture tested",
+        "mau": "Unqualified",
+        "lldp": "Unqualified",
+        "vlan": "Public capture tested",
+        "stp": "Public capture tested",
+        "lag": "Public capture tested",
+        "hardware": "Public capture tested",
+        "poe": "Unqualified"
+      },
+      "limitations": "Public capture without LLDP, MAU or the PoE port table, so those stay unqualified. Port-channel Po1 spans units 1 and 3; its mode is unknown, because the capture holds no LACP or PAgP rows. Trunk allowed-VLAN bitmaps were not captured, so a trunk's tagged VLANs are unknown. Spanning tree is read in the default SNMP context: VLAN 1 under PVST+.",
+      "evidence": [
+        "librenms-ios-2960x"
+      ],
+      "qualified_on": "2026-11-28"
+    },
+    {
+      "vendor": "Cisco",
+      "family": "Catalyst IOS",
+      "model": "WS-C3560-48TS-S",
+      "firmware": "12.2(55)SE12",
+      "states": {
+        "interfaces": "Public capture tested",
+        "entity": "Unqualified",
+        "mau": "Unqualified",
+        "lldp": "Unqualified",
+        "vlan": "Public capture tested",
+        "stp": "Public capture tested",
+        "lag": "Public capture tested",
+        "hardware": "Public capture tested",
+        "poe": "Unqualified"
+      },
+      "limitations": "Public capture without ENTITY class columns, MAU or PoE; LLDP holds local ports only, no neighbours. Port-channel mode unknown (no LACP or PAgP rows). Trunk allowed-VLAN bitmaps were not captured, so a trunk's tagged VLANs are unknown. Spanning tree is read in the default SNMP context: VLAN 1 under PVST+.",
+      "evidence": [
+        "librenms-ios-c3560"
+      ],
+      "qualified_on": "2026-11-28"
+    },
+    {
+      "vendor": "Cisco",
+      "family": "Catalyst IOS XE",
+      "model": "WS-C3850-48T-S",
+      "firmware": "16.9.6",
+      "states": {
+        "interfaces": "Public capture tested",
+        "entity": "Unqualified",
+        "mau": "Unqualified",
+        "lldp": "Unqualified",
+        "vlan": "Public capture tested",
+        "stp": "Unqualified",
+        "lag": "Public capture tested",
+        "hardware": "Public capture tested",
+        "poe": "Unqualified"
+      },
+      "limitations": "Public capture with only some ENTITY columns, so ports get no member placement; no MAU, PoE or spanning-tree tables; LLDP holds local ports only. Eleven cross-stack port-channels are found, their modes unknown (no LACP or PAgP rows). Trunk allowed-VLAN bitmaps were not captured, so a trunk's tagged VLANs are unknown.",
+      "evidence": [
+        "librenms-iosxe-c3850"
+      ],
+      "qualified_on": "2026-11-28"
+    },
+    {
+      "vendor": "Cisco",
+      "family": "Catalyst IOS XE",
+      "model": "C9300-48P",
+      "firmware": "16.6.7",
+      "states": {
+        "interfaces": "Public capture tested",
+        "entity": "Public capture tested",
+        "mau": "Unqualified",
+        "lldp": "Unqualified",
+        "vlan": "Unqualified",
+        "stp": "Unqualified",
+        "lag": "Unqualified",
+        "hardware": "Unqualified",
+        "poe": "Unqualified"
+      },
+      "limitations": "Public capture of interfaces and ENTITY only.",
+      "evidence": [
+        "librenms-iosxe-c9300"
+      ],
+      "qualified_on": "2026-11-28"
+    },
+    {
+      "vendor": "Cisco",
+      "family": "Catalyst IOS XE",
+      "model": "C9404R",
+      "firmware": "16.12.01c",
+      "states": {
+        "interfaces": "Public capture tested",
+        "entity": "Public capture tested",
+        "mau": "Unqualified",
+        "lldp": "Unqualified",
+        "vlan": "Public capture tested",
+        "stp": "Public capture tested",
+        "lag": "Unqualified",
+        "hardware": "Public capture tested",
+        "poe": "Unqualified"
+      },
+      "limitations": "Public capture whose sysDescr was replaced before publication; no MAU, LLDP or PoE tables. The walk does not tie a supervisor CPU to the active chassis, so the lowest-indexed CPU is reported (cpu_member_unresolved). Spanning tree is read in the default SNMP context: VLAN 1 under PVST+.",
+      "evidence": [
+        "librenms-iosxe-c9400"
+      ],
+      "qualified_on": "2026-11-28"
+    },
+    {
+      "vendor": "Cisco",
+      "family": "Catalyst IOS XE",
+      "model": "C9404R",
+      "firmware": "17.15.2",
+      "states": {
+        "interfaces": "Public capture tested",
+        "entity": "Public capture tested",
+        "mau": "Unqualified",
+        "lldp": "Unqualified",
+        "vlan": "Public capture tested",
+        "stp": "Unqualified",
+        "lag": "Unqualified",
+        "hardware": "Public capture tested",
+        "poe": "Unqualified"
+      },
+      "limitations": "Public capture without MAU, LLDP, spanning tree or the PoE port table. The walk does not tie a supervisor CPU to the active chassis, so the lowest-indexed CPU is reported (cpu_member_unresolved).",
+      "evidence": [
+        "librenms-iosxe-c9400-svl"
+      ],
+      "qualified_on": "2026-11-28"
+    },
+    {
+      "vendor": "Cisco",
+      "family": "Catalyst IOS XE",
+      "model": "C9407R",
+      "firmware": "17.15.1",
+      "states": {
+        "interfaces": "Unqualified",
+        "entity": "Unqualified",
+        "mau": "Unqualified",
+        "lldp": "Unqualified",
+        "vlan": "Public capture tested",
+        "stp": "Unqualified",
+        "lag": "Unqualified",
+        "hardware": "Public capture tested",
+        "poe": "Unqualified"
+      },
+      "limitations": "The interface inventory is larger than Zabbix can store in one text value, so it fails with snapshot_too_large and interfaces and ENTITY stay unqualified until the inventory is split. Public capture without MAU, LLDP, spanning tree or the PoE port table. The walk does not tie a supervisor CPU to the active chassis, so the lowest-indexed CPU is reported (cpu_member_unresolved).",
+      "evidence": [
+        "librenms-iosxe-c9400x-svl"
+      ],
+      "qualified_on": "2026-11-28"
+    },
+    {
+      "vendor": "Cisco",
+      "family": "Catalyst IOS XE",
+      "model": "C9500-48Y4C",
+      "firmware": "17.12.4",
+      "states": {
+        "interfaces": "Public capture tested",
+        "entity": "Public capture tested",
+        "mau": "Unqualified",
+        "lldp": "Unqualified",
+        "vlan": "Public capture tested",
+        "stp": "Unqualified",
+        "lag": "Unqualified",
+        "hardware": "Public capture tested",
+        "poe": "Unqualified"
+      },
+      "limitations": "Public capture without MAU, LLDP, spanning tree or PoE. The walk does not tie a supervisor CPU to the active chassis, so the lowest-indexed CPU is reported (cpu_member_unresolved).",
+      "evidence": [
+        "librenms-iosxe-c9500h-svl"
+      ],
+      "qualified_on": "2026-11-28"
+    },
+    {
+      "vendor": "Cisco",
+      "family": "Catalyst IOS XE",
+      "model": "C9500X-60L4D",
+      "firmware": "17.15.1",
+      "states": {
+        "interfaces": "Public capture tested",
+        "entity": "Public capture tested",
+        "mau": "Unqualified",
+        "lldp": "Unqualified",
+        "vlan": "Public capture tested",
+        "stp": "Unqualified",
+        "lag": "Unqualified",
+        "hardware": "Public capture tested",
+        "poe": "Unqualified"
+      },
+      "limitations": "Public capture without MAU, LLDP, spanning tree or PoE. The walk does not tie a supervisor CPU to the active chassis, so the lowest-indexed CPU is reported (cpu_member_unresolved).",
+      "evidence": [
+        "librenms-iosxe-c9500x-svl"
+      ],
+      "qualified_on": "2026-11-28"
+    },
+    {
+      "vendor": "Cisco",
+      "family": "Catalyst IOS XE",
+      "model": "C9606R",
+      "firmware": "17.12.4",
+      "states": {
+        "interfaces": "Public capture tested",
+        "entity": "Public capture tested",
+        "mau": "Unqualified",
+        "lldp": "Unqualified",
+        "vlan": "Public capture tested",
+        "stp": "Unqualified",
+        "lag": "Unqualified",
+        "hardware": "Public capture tested",
+        "poe": "Unqualified"
+      },
+      "limitations": "Public capture without MAU, LLDP, spanning tree or PoE. The walk does not tie a supervisor CPU to the active chassis, so the lowest-indexed CPU is reported (cpu_member_unresolved).",
+      "evidence": [
+        "librenms-iosxe-c9600-svl"
+      ],
+      "qualified_on": "2026-11-28"
+    },
+    {
+      "vendor": "Cisco",
+      "family": "Catalyst IOS XE",
+      "model": "C9606R",
+      "firmware": "17.15.1",
+      "states": {
+        "interfaces": "Public capture tested",
+        "entity": "Public capture tested",
+        "mau": "Unqualified",
+        "lldp": "Unqualified",
+        "vlan": "Public capture tested",
+        "stp": "Unqualified",
+        "lag": "Unqualified",
+        "hardware": "Public capture tested",
+        "poe": "Unqualified"
+      },
+      "limitations": "Public capture without MAU, LLDP, spanning tree or PoE. The walk does not tie a supervisor CPU to the active chassis, so the lowest-indexed CPU is reported (cpu_member_unresolved).",
+      "evidence": [
+        "librenms-iosxe-c9600x-svl"
+      ],
+      "qualified_on": "2026-11-28"
     },
     {
       "vendor": "Cisco",

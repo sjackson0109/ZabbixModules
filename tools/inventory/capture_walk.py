@@ -70,6 +70,15 @@ PROFILES = {
     ),
 }
 
+# Subtrees whose values include credentials. None is ever walked, on its own or inside a wider --extra-subtree.
+CREDENTIAL_SUBTREES = (
+    ("ENTITY-MIB entityLogical: entLogicalCommunity holds the community string of every context "
+     "(Cisco Catalyst's community@vlan)", "1.3.6.1.2.1.47.1.2"),
+    ("SNMPv3 framework, USM, VACM and community tables: users, keys and communities", "1.3.6.1.6.3"),
+    ("NET-SNMP agent and extend MIBs: agent configuration and command output", "1.3.6.1.4.1.8072"),
+    ("HP-VSF-VC-MIB hpicfVsfVCLldpMADSnmpCommunity: an SNMP community", "1.3.6.1.4.1.11.2.14.11.5.1.116.1.1.11"),
+)
+ENTERPRISES = "1.3.6.1.4.1"
 NUMERIC_OID = re.compile(r"^\.?([0-2](?:\.(?:0|[1-9]\d{0,9}))+)$")
 LABEL = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
 HOSTNAME = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,62})(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,62}))*\.?$")
@@ -577,7 +586,21 @@ def validate_oid(text: str) -> str:
     match = NUMERIC_OID.fullmatch(text.strip())
     if not match:
         raise UsageError(f"Subtree must be a numeric OID such as 1.3.6.1.4.1.9.9.23: {text[:60]!r}")
-    return match.group(1)
+    return refuse_credentials(match.group(1))
+
+
+def refuse_credentials(oid: str) -> str:
+    """The OID, unless walking it would return credentials: a subtree in CREDENTIAL_SUBTREES, one that holds one, or
+    a whole vendor tree (1.3.6.1.4.1.<enterprise> or wider), which may hold credentials nobody has listed yet."""
+    for name, subtree in CREDENTIAL_SUBTREES:
+        if oid == subtree or oid.startswith(subtree + ".") or subtree.startswith(oid + "."):
+            raise UsageError(f"Subtree {oid} is refused: it is or holds {subtree} ({name}).")
+    arcs = oid.split(".")
+    if ENTERPRISES.startswith(oid) and ENTERPRISES.split(".")[:len(arcs)] == arcs \
+            or oid.startswith(ENTERPRISES + ".") and len(arcs) <= 7:
+        raise UsageError(f"Subtree {oid} is refused: walk named tables of a vendor MIB, never a whole vendor tree, "
+                         "which can hold credentials.")
+    return oid
 
 
 def snmp_target(host: str, port: int) -> str:
@@ -742,6 +765,7 @@ def subtrees_for(args) -> list[tuple[str, str]]:
     seen = {oid for _, oid in chosen}
     for profile in args.profile:
         for name, oid in PROFILES[profile]:
+            refuse_credentials(oid)
             if oid not in seen:
                 chosen.append((name, oid))
                 seen.add(oid)

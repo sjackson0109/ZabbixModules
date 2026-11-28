@@ -14,6 +14,7 @@ Each matrix cell holds one state for one capability: Interfaces, ENTITY, MAU, LL
 |---|---|---|
 | Unqualified | Nothing has been shown for this capability on this model and firmware. This is the starting state for every row. | None |
 | Lab simulated | The templates handle the capability on invented devices in the replay lab. This says nothing about any vendor. | `synthetic` evidence whose classification shows `ok` |
+| Public capture tested | A walk of a real device that another project published, replayed through the native normalisers, produces the capability. Nobody here captured it, and such walks hold only what their project needed, so only `ok` counts: a capture can show a capability works, never that it is missing or partial. | `public` evidence showing `ok` |
 | Captured-walk tested | A sanitised walk from a real device, replayed through the native normalisers, produces the capability. Zabbix did not poll the device. | `captured` or `field` evidence showing `ok` |
 | Partially qualified | Real-device evidence shows the capability with a gap, such as a missing column or join, or ports without ENTITY placement. | `captured` or `field` evidence showing `partial`, `absent` or `ok`, and a stated limitation |
 | Real-device qualified | Zabbix polled the device itself with the native templates, and the result was checked for this capability. | `field` evidence showing `ok`, with the capability listed in `field.verified` |
@@ -90,6 +91,7 @@ The stored classification must equal a fresh replay; a pytest re-runs every comm
 `kind` is one of the following:
 
 - `synthetic`: an invented device. `walk` may then point at a repository fixture such as `tests/fixtures/walks/`.
+- `public`: a citation of another project's published walk, which is not kept here ([Public evidence](#public-evidence)).
 - `captured`: a real walk, kept in the evidence directory.
 - `field`: a real walk, plus a record that Zabbix polled the device with the native templates:
 
@@ -131,6 +133,25 @@ An acknowledgement covers that exact value at that exact OID. It never covers a 
 - Captured or field evidence without a vendor, family, model and firmware, and field evidence without `observed_on`, `zabbix_version` and `verified`.
 - A walk path that leaves its evidence directory, or the repository for synthetic evidence.
 
+## Public evidence
+
+Public evidence cites a walk that another project published, such as the snmpsim captures in LibreNMS's `tests/snmpsim` (contributor-sanitised walks of real devices). Those files are under the GPL and this repository is MIT, so **no public walk, and nothing taken from one, is ever committed**. The evidence directory holds one file, `evidence.json`, with:
+
+- `kind`: `public`, and no `walk`;
+- `source`: `project` (owner/repository), `license`, `commit` (the full hash the file was read at), `path` (the file's path in that repository) and `sha256` (the file's own);
+- `device`: vendor, family, model and firmware as the walk identifies them (ENTITY-MIB model names, sysDescr version), and a `description` in our own words;
+- `template` and `classification`: the output of `qualify.py classify --public --template <template> <local copy>`.
+
+A public classification keeps nothing of the walk, not even sysDescr: only each dataset's status, row count and error and warning codes. Such a file often omits sysUpTime, so the replay adds one to a temporary copy. A dataset whose tables the file lacks is recorded `not_walked`, not `unsupported`: the project captured only what its own tests read.
+
+`check-evidence` rejects a public evidence directory that holds any other file, names a walk, gives an incomplete citation, or holds a classification with anything from the walk. CI cannot replay public evidence. After a normaliser change, re-check it wherever a copy of the cited files is at hand:
+
+```sh
+python3 tools/qualification/qualify.py verify-public --walks <folder holding the .snmprec files> [<id> ...]
+```
+
+It finds each cited file by name under the folder, compares its SHA-256 with the citation, replays it, and reports any classification that no longer matches. Update the stored classification and the matrix states together in the same PR.
+
 ## Wi-Fi evidence
 
 Wi-Fi Explorer sources use the same states, evidence kinds and checks, with their own matrix and evidence root:
@@ -159,4 +180,5 @@ The *Controller* capability is `ok` only for a walk from a virtual controller; a
 - The `--sanitise-map` file, or the `anonymise.py` map and config: they hold the real values.
 - Real MAC addresses, serial numbers, service tags, or neighbour models and software versions.
 - Unsanitised walks, even temporarily: Git history keeps them.
+- Another project's published walks, or any part of them: public evidence cites them.
 - Customer, site or person names in descriptions.

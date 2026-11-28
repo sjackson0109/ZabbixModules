@@ -86,6 +86,8 @@ function renderValue(tag, value) {
     case '5': return '""';
     case '6': return 'OID: .' + value.replace(/^\./, '');
     case '64': return 'IpAddress: ' + value;
+    // snmpsim's hex form of an IpAddress (public snmprec files use it).
+    case '64x': return 'IpAddress: ' + [...Buffer.from(value, 'hex')].join('.');
     case '65': return 'Counter32: ' + value;
     case '66': return 'Gauge32: ' + value;
     case '67': return 'Timeticks: ' + value;

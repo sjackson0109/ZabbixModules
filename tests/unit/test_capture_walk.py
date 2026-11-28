@@ -213,10 +213,29 @@ def test_aruba_instant_profile_walks_only_the_tables_wifi_explorer_reads(tmp_pat
 
 @pytest.mark.parametrize("text,expected", [
     ("1.3.6.1.4.1.9.9.23", "1.3.6.1.4.1.9.9.23"),
-    (".1.3.6.1.4.1.2636", "1.3.6.1.4.1.2636"),
+    (".1.3.6.1.4.1.2636.3.1", "1.3.6.1.4.1.2636.3.1"),
+    ("1.3.6.1.2.1.47.1.1.1", "1.3.6.1.2.1.47.1.1.1"),
+    ("1.3.6.1.4.1.11.2.14.11.5.1.116.1.3", "1.3.6.1.4.1.11.2.14.11.5.1.116.1.3"),
 ])
 def test_validate_oid_accepts(text, expected):
     assert cw.validate_oid(text) == expected
+
+
+@pytest.mark.parametrize("text", [
+    "1.3.6.1.2.1.47.1.2", "1.3.6.1.2.1.47.1.2.1.1.4",   # entLogicalCommunity: per-context community strings
+    "1.3.6.1.2.1.47", "1.3.6.1.2.1", "1.3.6.1",          # wider subtrees that hold it
+    "1.3.6.1.6.3.15", "1.3.6.1.4.1.8072.1.3",             # USM users and keys; NET-SNMP-EXTEND output
+    "1.3.6.1.4.1.11.2.14.11.5.1.116.1.1",                 # HP-VSF-VC-MIB scalars, with an SNMP community among them
+    "1.3.6.1.4.1.2636", "1.3.6.1.4.1", "1.3.6.1.4",       # whole vendor trees
+])
+def test_subtrees_that_return_credentials_are_refused(text):
+    with pytest.raises(cw.UsageError, match="refused"):
+        cw.validate_oid(text)
+
+
+def test_default_and_profile_subtrees_return_no_credentials():
+    for _, oid in cw.DEFAULT_SUBTREES + tuple(o for p in cw.PROFILES.values() for o in p):
+        assert cw.refuse_credentials(oid) == oid
 
 
 @pytest.mark.parametrize("text", ["1.3.6.1; rm -rf /", "-On", "IF-MIB::ifTable", "1", "3.6.1", "1.3.6.01", ""])

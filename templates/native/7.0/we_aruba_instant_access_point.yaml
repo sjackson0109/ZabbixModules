@@ -2110,6 +2110,12 @@ zabbix_export:
                       }
                   }
               }
+              // No subtype reported: only an exact, unique ifName match places the port (Cisco Catalyst port IDs are ifNames).
+              if (subtype === null && wanted) {
+                  for (k in names) {
+                      if (names.hasOwnProperty(k) && NE.text(names[k]) === wanted) { matches.push(k); }
+                  }
+              }
               return matches.length === 1 ? {ifIndex: parseInt(matches[0], 10), uid: uids[matches[0]] || null} : null;
           }
 

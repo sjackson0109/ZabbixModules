@@ -14,6 +14,8 @@ ifHighSpeed is in millions of bits/s; ifSpeed is bps and may saturate at 4,294,9
 
 Publish uid, current ifIndex, name/description/type, nullable physical evidence, admin/oper, nullable speed/duplex/MTU/MAC, and an optional intended speed with provenance. Preserve stack/member/slot/port identities when exposed; ENTITY-MIB and vendor tables are candidate enrichments requiring demonstrated joins. IfConnectorPresent is stronger physical evidence than ifType. Logical aggregates (ifType161), VLAN/tunnel/loopback interfaces remain in data with generic geometry excluded. Unknown models use grouped rows; no fabricated front-panel position.
 
+Stack members (`interfaces.js`): a port's member is its chassis's `entPhysicalParentRelPos` where the chassis sits in a stack entity. Cisco Catalyst does not number members that way (a 2960-X stack reports 0, 2 and 3), so the Catalyst inventory uses option `members: 'cisco-stackwise'`. That takes CISCO-STACKWISE-MIB `cswSwitchNumCurrent` where reported, otherwise the chassis index Catalyst gives member N (N × 1000 on IOS XE, N × 1000 + 1 on classic IOS), and otherwise the relative position, which is right for a StackWise Virtual pair.
+
 Inventory 1h and state60s may share raw data in a measured adapter but must keep discovery correctness and age explicit. Reboot/stack renumbering updates ifIndex while stable names retain UIDs; names repeated across members require member-scoped evidence or partial identity failure. A duplicate/absent identity must not trigger wholesale rediscovery from uncertain rows.
 
 ## Required tests and outputs

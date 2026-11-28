@@ -177,9 +177,9 @@ def manifest() -> list[dict]:
 
 
 def producers(profile: dict, component: str, entries: list[dict]) -> list[dict]:
-    """A component's producers in one template: those without a templates list, and those that list this one."""
-    return [e for e in entries
-            if e["template"] == component and profile["template"] in e.get("templates", [profile["template"]])]
+    """A component's producers in one template (_common.belongs): those that list this one, and those without a
+    templates list that do not exclude it."""
+    return [e for e in entries if e["template"] == component and _common.belongs(e, profile["template"])]
 
 
 def compose(entry: dict) -> str:
@@ -647,7 +647,9 @@ def build(version: str) -> dict:
                 # The collection-status map is shared by every component and keeps the UUID it had up to 2.2.0.
                 if m["name"] != STATUS_MAP or m["name"] not in maps or short == status_owner:
                     maps[m["name"]] = m
-        parts = "; ".join(f"{short}: {TEMPLATE_DESCRIPTION[short]}"
+        described = {**TEMPLATE_DESCRIPTION, **profile.get("component_descriptions", {})}
+        assert set(described) == set(TEMPLATE_DESCRIPTION), (name, "component_descriptions names an unknown component")
+        parts = "; ".join(f"{short}: {described[short]}"
                           + (" Disabled; enable it where the device supports it." if short in profile.get("disabled", []) else "")
                           for short in profile["components"])
         template = {"uuid": uid("template:" + profile.get("scope", name)), "template": name, "name": profile["name"],
