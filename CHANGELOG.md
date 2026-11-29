@@ -4,6 +4,8 @@ All notable changes are recorded here. Versions follow [Semantic Versioning](htt
 
 ## [Unreleased]
 
+## [2.4.1] - 2026-11-29
+
 ### Fixed
 - The two Catalyst templates in 2.4.0, `ne_cisco_catalyst_ios_switch` and `ne_cisco_catalyst_ios_xe_switch`, cannot be imported. Zabbix rejects them with `Invalid parameter "/10/snmp_oid": value is too long`, because their hardware walk lists 736 characters of OIDs and Zabbix allows 512. The walk now reads its five tables whole, in 179 characters, and collects the same data. The other 2.4.0 templates import and work as released.
 - Nothing had imported those two templates into a real Zabbix, because the compatibility lab imported a hand-kept list of switch templates. It now imports every template the manifest defines, and fails on any generated template it does not check. The generator and a unit test also reject an SNMP OID over 512 characters.
