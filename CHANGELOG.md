@@ -4,6 +4,8 @@ All notable changes are recorded here. Versions follow [Semantic Versioning](htt
 
 ## [Unreleased]
 
+## [2.4.0] - 2026-11-29
+
 ### Added
 - Two Cisco Catalyst switch templates, each linked on its own instead of the Generic Switch. `ne_cisco_catalyst_ios_xe_switch` covers IOS XE 16 and later (Catalyst 9200 to 9600, and the 3650 and 3850 on 16.x); `ne_cisco_catalyst_ios_switch` covers classic IOS (the 2960 family, 3560/3750 and Catalyst 1000). Catalyst differs from the standard MIBs, and each template reads it the Catalyst way:
   - VLANs from CISCO-VTP-MIB and CISCO-VLAN-MEMBERSHIP-MIB: Catalyst has no Q-BRIDGE-MIB, so the Generic Switch finds no VLANs on it.
