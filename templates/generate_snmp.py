@@ -239,8 +239,14 @@ def gate(dataset: str, then: str = "return value;") -> str:
     return _common.gate(SCHEMAS.get(dataset, SCHEMA), dataset, then)
 
 
+# Zabbix stores an item's SNMP OID in 512 characters and its import rejects a longer one ("value is too long").
+SNMP_OID_LIMIT = 512
+
+
 def raw_item(entry: dict) -> dict:
     walk = "walk[" + ",".join(entry["walk"]) + "]"
+    assert len(walk) <= SNMP_OID_LIMIT, (entry["raw_key"], f"walk[] is {len(walk)} characters; Zabbix allows "
+                                         f"{SNMP_OID_LIMIT}. Walk whole tables instead of listing their columns.")
     return {"uuid": uid("item:" + entry["raw_key"]), "name": f"Raw SNMP walk: {producer(entry)}",
             "type": "SNMP_AGENT", "snmp_oid": walk, "key": entry["raw_key"], "delay": entry["interval_macro"],
             "history": "0", "value_type": "TEXT", "trends": "0",
