@@ -4,12 +4,19 @@
 Stdlib only (Python 3.10+); ``classify`` also needs Node.js, because it replays a walk through the same native
 template normalisers Zabbix runs (``tests/js/run_normaliser.cjs``). Nothing here talks to a device or to Zabbix.
 
-  qualify.py [--product P] classify [--template T] <file.snmprec>
+  qualify.py [--product P] classify [--template T] [--public] <file.snmprec>
                                                         per-dataset outcome of the native normalisers, as JSON;
-                                                        T is the switch template whose producers are replayed
+                                                        T is the switch template whose producers are replayed;
+                                                        --public classifies a public capture (see below)
   qualify.py [--product P] check-evidence <evidence-dir> sanitisation and completeness of one evidence directory
   qualify.py [--product P] matrix [--check | --write]    validate the product's matrix.json against its evidence
                                                         and render (or check) its Markdown matrix
+  qualify.py verify-public --walks DIR [<id> ...]        re-check public evidence against local copies of the
+                                                        public captures it cites (their files, by name, in DIR)
+
+Public evidence cites a walk published by another project (LibreNMS's snmpsim captures, under the GPL) without
+copying it: the repository keeps only the citation, the file's SHA-256 and the classification our normalisers derive
+from it. CI cannot replay it; verify-public does, wherever a copy of the cited files is at hand.
 
 The product is ``network`` (Network Explorer switches, the default) or ``wifi`` (Wi-Fi Explorer sources). Each has
 its own datasets, capabilities, matrix and evidence root; the states, evidence kinds and sanitisation rules are shared.
@@ -20,13 +27,15 @@ Exit codes: 0 ok, 1 a check failed, 2 usage error.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import ipaddress
 import json
 import re
 import shutil
 import subprocess
 import sys
-from pathlib import Path
+import tempfile
+from pathlib import Path, PurePosixPath
 
 ROOT = Path(__file__).resolve().parents[2]
 RUNNER = ROOT / "tests/js/run_normaliser.cjs"
@@ -60,9 +69,12 @@ WIFI_CAPABILITY_LABELS = {"controller": "Controller", "ap_inventory": "AP invent
                           "radio_inventory": "Radio inventory", "radio_state": "Radio state"}
 
 # Qualification states, weakest first. Each names the evidence it needs (see docs/qualification/README.md).
-STATES = ("Unqualified", "Lab simulated", "Captured-walk tested", "Partially qualified", "Real-device qualified",
-          "Unsupported")
-EVIDENCE_KINDS = ("synthetic", "captured", "field")
+STATES = ("Unqualified", "Lab simulated", "Public capture tested", "Captured-walk tested", "Partially qualified",
+          "Real-device qualified", "Unsupported")
+EVIDENCE_KINDS = ("synthetic", "public", "captured", "field")
+# Public evidence: a citation of another project's published walk, never a copy of it.
+PUBLIC_CLASSIFICATION = "network-explorer-public-classification-1"
+PUBLIC_SOURCE_KEYS = ("project", "license", "commit", "path", "sha256")
 
 SYS_DESCR = "1.3.6.1.2.1.1.1.0"
 SYS_OBJECT_ID = "1.3.6.1.2.1.1.2.0"
@@ -120,7 +132,8 @@ MODEL_COLUMNS = ("1.3.6.1.2.1.47.1.1.1.1.13.", "1.3.6.1.4.1.9.6.1.101.53.14.1.11
                  *(f"{arc}.2.7.0" for arc in _LLDP_MED))   # Cisco SB fills its service-tag column with the model name
 HOSTNAME_COLUMNS = ("1.3.6.1.4.1.9.6.1.101.1.19.1.3.", "1.3.6.1.4.1.674.10895.3000.1.2.100.7.0")
 VLAN_NAME_COLUMNS = ("1.3.6.1.2.1.17.7.1.4.3.1.1.", "1.0.8802.1.1.2.1.5.32962.1.2.3.1.2.",
-                     "1.0.8802.1.1.2.1.5.32962.1.3.3.1.2.")
+                     "1.0.8802.1.1.2.1.5.32962.1.3.3.1.2.",
+                     "1.3.6.1.4.1.9.9.46.1.3.1.1.4.")   # CISCO-VTP-MIB vtpVlanName (index domain.vlan)
 POE_LABEL = "1.3.6.1.2.1.105.1.1.1.9."   # pethPsePortType: a free-text port label
 NEIGHBOUR_TEXT_COLUMNS = (LLDP_REM_SYS_DESC, LLDP_REM_PORT_DESC,
                           *(f"{arc}.3.3.1.{c}." for arc in _LLDP_MED for c in (1, 2, 3, 5, 6)))
@@ -232,7 +245,10 @@ def template_producers(template: str) -> dict[str, dict]:
         raise UsageError(f"{template} is not a switch template in {SWITCH_MANIFEST.relative_to(ROOT).as_posix()}")
     producers = {}
     for entry in json.loads(SWITCH_MANIFEST.read_text(encoding="utf-8"))["datasets"]:
-        if entry["template"] in profile["components"] and template in entry.get("templates", [template]):
+        # The generator's membership rule (templates/_common.py belongs()).
+        member = template in entry["templates"] if "templates" in entry else \
+            template not in entry.get("exclude_templates", [])
+        if entry["template"] in profile["components"] and member:
             producer = entry["dataset"] + ("." + entry["variant"] if entry.get("variant") else "")
             producers[PRODUCER_NAMES.get(producer, entry["dataset"])] = entry
     return producers
@@ -270,17 +286,23 @@ def classify_wifi(walk: Path) -> dict:
     return {"format": "wifi-explorer-classification-1", "system": system, "datasets": datasets, "capabilities": caps}
 
 
-def classify(walk: Path, template: str = DEFAULT_TEMPLATE) -> dict:
+NOT_WALKED = {"status": "not_walked", "rows": 0, "errors": [], "warnings": []}
+
+
+def classify(walk: Path, template: str = DEFAULT_TEMPLATE, public: bool = False) -> dict:
     """Replays a walk through every producer of a switch template and states, per matrix capability, what it shows.
-    A capability the template does not collect is not_collected."""
-    manifest = capture_manifest(walk)
+    A capability the template does not collect is not_collected. For a public capture (classify_public), a dataset
+    the normaliser finds unsupported is not_walked instead, and nothing of the walk itself is kept."""
+    manifest = None if public else capture_manifest(walk)
     envelopes, datasets = {}, {}
     for name, entry in template_producers(template).items():
         if walked(entry, manifest):
             envelopes[name] = run_normaliser(entry["raw_key"], walk)
             datasets[name] = dataset_outcome(envelopes[name])
+            if public and datasets[name]["status"] == "unsupported":
+                datasets[name] = dict(NOT_WALKED)
         else:
-            datasets[name] = {"status": "not_walked", "rows": 0, "errors": [], "warnings": []}
+            datasets[name] = dict(NOT_WALKED)
     caps = {}
     def worst(names: tuple[str, ...]) -> str:
         states = [capability_from(datasets[name]) for name in names if name in datasets]
@@ -295,6 +317,8 @@ def classify(walk: Path, template: str = DEFAULT_TEMPLATE) -> dict:
     for name in ("lldp", "vlan", "stp", "lag", "hardware"):
         caps[name] = capability_from(datasets[name]) if name in datasets else "not_collected"
     caps["poe"] = worst(("poe", "poe_power")) if "poe" in datasets else "not_collected"
+    if public:
+        return {"format": PUBLIC_CLASSIFICATION, "template": template, "datasets": datasets, "capabilities": caps}
     records = {oid: (tag, value) for oid, tag, value in read_snmprec(walk)}
     system = {"sys_object_id": records.get(SYS_OBJECT_ID, ("", ""))[1],
               "sys_descr": octets(*records.get(SYS_DESCR, ("4", "")))}
@@ -302,11 +326,50 @@ def classify(walk: Path, template: str = DEFAULT_TEMPLATE) -> dict:
             "datasets": datasets, "capabilities": caps}
 
 
+def classify_public(walk: Path, template: str = DEFAULT_TEMPLATE) -> dict:
+    """The classification of a public capture: another project's published walk, which holds only what that project's
+    own tests needed. Such a file often omits sysUpTime, which every walk of ours starts with, so the replay adds one
+    (to a temporary copy); a subtree it lacks says nothing either way (not_walked); and the classification keeps no
+    value from the walk, not even sysDescr, only the outcome of each dataset."""
+    text = walk.read_text(encoding="utf-8")
+    if not re.search(r"(?m)^\.?1\.3\.6\.1\.2\.1\.1\.3\.0\|", text):
+        text = f"1.3.6.1.2.1.1.3.0|67|{PUBLISHED_UPTIME}\n" + text
+    with tempfile.TemporaryDirectory() as directory:
+        copy = Path(directory) / "public.snmprec"
+        copy.write_text(text, encoding="utf-8")
+        return classify(copy, template, public=True)
+
+
 def classify_evidence(evidence: dict, product: str = "network") -> dict:
-    """The classification an evidence directory should hold: its walk replayed through its template's producers."""
+    """The classification an evidence directory should hold: its walk replayed through its template's producers.
+    Public evidence holds no walk; verify-public replays it from a local copy of the cited file."""
+    if evidence.get("kind") == "public":
+        raise UsageError(f"{evidence.get('id')}: public evidence holds no walk; run verify-public with the cited file")
     if product == "network":
         return classify(walk_path(evidence), evidence.get("template", DEFAULT_TEMPLATE))
     return PRODUCTS[product]["classify"](walk_path(evidence))
+
+
+def file_sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def verify_public(evidence: dict, walks: Path) -> list[str]:
+    """Errors for one public evidence record replayed from a local copy of its cited file (found under `walks` by the
+    file's name): a copy that differs from the cited SHA-256, or a classification that no longer matches."""
+    source = evidence.get("source", {})
+    name = PurePosixPath(str(source.get("path", ""))).name
+    candidates = [walks / name, walks / str(source.get("path", ""))] + (sorted(walks.rglob(name)) if name else [])
+    walk = next((p for p in candidates if name and p.is_file()), None)
+    if walk is None:
+        return [f"{evidence.get('id')}: no local copy of {source.get('path')} under {walks}"]
+    if file_sha256(walk) != source.get("sha256"):
+        return [f"{evidence.get('id')}: {walk} is not the cited file (SHA-256 differs)"]
+    fresh = classify_public(walk, evidence.get("template", DEFAULT_TEMPLATE))
+    if fresh != evidence.get("classification"):
+        return [f"{evidence.get('id')}: the stored classification no longer matches a replay; run qualify.py classify"
+                f" --public --template {evidence.get('template', DEFAULT_TEMPLATE)} on the cited file and store it"]
+    return []
 
 
 # --- products ----------------------------------------------------------------------------------------------------
@@ -492,9 +555,11 @@ def check_evidence(directory: Path, product: str = "network") -> tuple[list[str]
     kind = evidence.get("kind")
     if kind not in EVIDENCE_KINDS:
         return errors + [f"kind must be one of {', '.join(EVIDENCE_KINDS)}"], warnings
-    walk = walk_path(evidence)
-    if not walk.is_file():
+    if kind == "public":
+        errors += check_public(directory, evidence, product)
+    elif not walk_path(evidence).is_file():
         return errors + [f"walk {evidence.get('walk')} not found"], warnings
+    walk = None if kind == "public" else walk_path(evidence)
     if kind in ("captured", "field"):
         for key in ("vendor", "family", "model", "firmware"):
             if not str(evidence.get("device", {}).get(key, "")).strip():
@@ -538,6 +603,42 @@ def check_evidence(directory: Path, product: str = "network") -> tuple[list[str]
     return errors, warnings
 
 
+def check_public(directory: Path, evidence: dict, product: str) -> list[str]:
+    """Public evidence cites a walk and never holds one: only evidence.json, a complete citation, the device as the
+    walk identifies it, and a public classification, which keeps no value from the walk."""
+    errors = []
+    if product != "network":
+        errors.append("public evidence is for switches (Network Explorer) only")
+    others = sorted(p.name for p in directory.iterdir() if p.name != "evidence.json")
+    if others:
+        errors.append(f"public evidence holds only evidence.json, never a copy of the walk or its data: {others}")
+    if "walk" in evidence:
+        errors.append("public evidence names no walk: the cited file stays with its project")
+    source = evidence.get("source")
+    if not isinstance(source, dict) or set(source) != set(PUBLIC_SOURCE_KEYS):
+        errors.append(f"source must give exactly {', '.join(PUBLIC_SOURCE_KEYS)}")
+        source = source if isinstance(source, dict) else {}
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", str(source.get("project", ""))):
+        errors.append("source.project must be an owner/repository name")
+    if not str(source.get("license", "")).strip():
+        errors.append("source.license is required")
+    if not re.fullmatch(r"[0-9a-f]{40}", str(source.get("commit", ""))):
+        errors.append("source.commit must be a full 40-character commit hash")
+    path = PurePosixPath(str(source.get("path", "")))
+    if not path.name.endswith(".snmprec") or path.is_absolute() or ".." in path.parts:
+        errors.append("source.path must be the cited .snmprec file's path within its repository")
+    if not re.fullmatch(r"[0-9a-f]{64}", str(source.get("sha256", ""))):
+        errors.append("source.sha256 must be the cited file's SHA-256")
+    for key in ("vendor", "family", "model", "firmware"):
+        if not str(evidence.get("device", {}).get(key, "")).strip():
+            errors.append(f"device.{key} is required for public evidence")
+    classification = evidence.get("classification")
+    if isinstance(classification, dict) and (classification.get("format") != PUBLIC_CLASSIFICATION
+                                             or set(classification) != {"format", "template", "datasets", "capabilities"}):
+        errors.append("classification must be the output of qualify.py classify --public, which keeps nothing of the walk")
+    return errors
+
+
 # --- matrix ------------------------------------------------------------------------------------------------------
 
 def evidence_index(product: str = "network") -> dict[str, dict]:
@@ -554,6 +655,7 @@ def required(state: str) -> tuple[tuple[str, ...], tuple[str, ...]]:
     """(evidence kinds that can support the state, classification values that support it)."""
     return {
         "Lab simulated": (("synthetic",), ("ok",)),
+        "Public capture tested": (("public",), ("ok",)),
         "Captured-walk tested": (("captured", "field"), ("ok",)),
         "Partially qualified": (("captured", "field"), ("partial", "absent", "ok")),
         "Real-device qualified": (("field",), ("ok",)),
@@ -636,7 +738,12 @@ def render_matrix(matrix: dict, index: dict[str, dict], product: str = "network"
     for ident, evidence in index.items():
         caps = evidence.get("classification", {}).get("capabilities", {})
         summary = ", ".join(f"{labels[c]} {caps.get(c, '?')}" for c in capabilities)
-        lines.append(f"- `{ident}` ({evidence.get('kind')}): {evidence.get('description', '').strip()} "
+        cited = ""
+        if evidence.get("kind") == "public":
+            source = evidence.get("source", {})
+            cited = (f" Cites `{source.get('path')}` in {source.get('project')} at {str(source.get('commit'))[:12]}"
+                     f" ({source.get('license')}; not copied here).")
+        lines.append(f"- `{ident}` ({evidence.get('kind')}): {evidence.get('description', '').strip()}{cited} "
                      f"Classification: {summary}.")
     return "\n".join(lines) + "\n"
 
@@ -651,7 +758,12 @@ def main(argv: list[str] | None = None) -> int:
     one = commands.add_parser("classify", help="replay a walk through the native normalisers")
     one.add_argument("--template", default=DEFAULT_TEMPLATE,
                      help=f"switch template whose producers to replay (network only; default {DEFAULT_TEMPLATE})")
+    one.add_argument("--public", action="store_true",
+                     help="classify another project's published capture for public evidence (network only)")
     one.add_argument("walk", type=Path)
+    four = commands.add_parser("verify-public", help="re-check public evidence against local copies of its walks")
+    four.add_argument("--walks", type=Path, required=True, help="folder holding the cited .snmprec files, by name")
+    four.add_argument("ids", nargs="*", help="evidence IDs (default: every public evidence record)")
     two = commands.add_parser("check-evidence", help="check one evidence directory")
     two.add_argument("directory", type=Path)
     three = commands.add_parser("matrix", help="validate the matrix and render MATRIX.md")
@@ -661,10 +773,27 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         if args.command == "classify":
-            result = (classify(args.walk, args.template) if args.product == "network"
-                      else PRODUCTS[args.product]["classify"](args.walk))
+            if args.public and args.product != "network":
+                raise UsageError("--public is for switch walks only")
+            if args.public:
+                result = classify_public(args.walk, args.template)
+            else:
+                result = (classify(args.walk, args.template) if args.product == "network"
+                          else PRODUCTS[args.product]["classify"](args.walk))
             print(json.dumps(result, indent=2, sort_keys=True))
             return 0
+        if args.command == "verify-public":
+            public = {ident: e for ident, e in evidence_index().items() if e.get("kind") == "public"}
+            args.ids = [ident.rstrip("/\\") for ident in args.ids]
+            unknown = sorted(set(args.ids) - set(public))
+            errors = [f"{ident} is not public evidence" for ident in unknown]
+            for ident in args.ids or sorted(public):
+                if ident in public:
+                    errors += verify_public(public[ident], args.walks)
+            for error in errors:
+                print(f"error: {error}", file=sys.stderr)
+            print(f"{len(args.ids or public) - len(errors)} of {len(args.ids or public)} public evidence records verified")
+            return 1 if errors else 0
         if args.command == "check-evidence":
             errors, warnings = check_evidence(args.directory, args.product)
             for warning in warnings:

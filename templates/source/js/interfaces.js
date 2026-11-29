@@ -9,9 +9,26 @@ var IF_LOGICAL_TYPES = {24: true, 53: true, 131: true, 135: true, 136: true, 161
 // ENTITY-MIB classes: chassis 3, module 9, port 10, stack 11.
 var ENT_CHASSIS = 3, ENT_MODULE = 9, ENT_PORT = 10, ENT_STACK = 11;
 
+// CISCO-STACKWISE-MIB cswSwitchNumCurrent, indexed by each member's chassis entPhysicalIndex.
+var CISCO_SWITCH_NUMBER = '1.3.6.1.4.1.9.9.500.1.2.1.1.1';
+
+// The stack member number of a chassis entity in a stack. Standard agents give it as the chassis's
+// entPhysicalParentRelPos. Cisco Catalyst does not: a 2960-X stack numbers its members 0, 2 and 3 there. For rule
+// 'cisco-stackwise' the member is cswSwitchNumCurrent where the agent reports it, and otherwise follows the chassis
+// index Catalyst gives member N: N x 1000 on IOS XE, N x 1000 + 1 on classic IOS. A chassis outside that numbering
+// (a StackWise Virtual pair uses 2 and 500) keeps its entPhysicalParentRelPos.
+function entityMember(t, node, rule, numbers) {
+    if (rule === 'cisco-stackwise') {
+        var number = NE.int(numbers[node] || null), index = parseInt(node, 10);
+        if (number !== null && number >= 1) { return number; }
+        if (index >= 1000 && (index % 1000 === 0 || index % 1000 === 1)) { return Math.floor(index / 1000); }
+    }
+    return NE.int(t.entRelPos[node] || null);
+}
+
 // ifIndex -> {member, slot, port} from entAliasMappingTable and the containment tree.
 // Ports with no mapping, or whose tree does not reach a chassis, are left unplaced.
-function entityPositions(t) {
+function entityPositions(t, rule, numbers) {
     var out = {}, chassisCount = 0, key;
     for (key in t.entClass) {
         if (t.entClass.hasOwnProperty(key) && NE.int(t.entClass[key]) === ENT_CHASSIS) { chassisCount++; }
@@ -31,7 +48,7 @@ function entityPositions(t) {
             if (cls === ENT_CHASSIS) {
                 var above = NE.int(t.entContained[node] || null);
                 if (above !== null && NE.int(t.entClass[String(above)] || null) === ENT_STACK) {
-                    member = NE.int(t.entRelPos[node] || null);
+                    member = entityMember(t, node, rule, numbers);
                 }
                 else if (chassisCount === 1) { member = 1; }
                 break;
@@ -44,7 +61,9 @@ function entityPositions(t) {
     return out;
 }
 
-function normaliseInterfaces(walk, env) {
+// opts (optional): members, the stack-member rule ('cisco-stackwise'; see entityMember).
+function normaliseInterfaces(walk, env, opts) {
+    opts = opts || {};
     var t = {}, key;
     for (key in NE.IF) {
         if (NE.IF.hasOwnProperty(key)) { t[key] = NE.table(walk, NE.IF[key]); }
@@ -52,7 +71,8 @@ function normaliseInterfaces(walk, env) {
     var uids = NE.interfaceIndex(walk, env);
     var uptime = NE.int(NE.scalar(walk, NE.UPTIME));
     var observed = Date.parse(env.attempted_at);
-    var positions = entityPositions(t);
+    var positions = entityPositions(t, opts.members || null,
+                                    opts.members === 'cisco-stackwise' ? NE.table(walk, CISCO_SWITCH_NUMBER) : {});
     var parents = {};
     for (key in t.stack) {
         if (!t.stack.hasOwnProperty(key)) { continue; }

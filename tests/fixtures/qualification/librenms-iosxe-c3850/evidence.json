@@ -1,0 +1,108 @@
+{
+  "id": "librenms-iosxe-c3850",
+  "kind": "public",
+  "description": "Two-member Catalyst 3850 stack (WS-C3850-48T-S) on IOS XE 16.9.6. Public capture from LibreNMS's snmpsim test data, which holds only the subtrees LibreNMS's own tests read: a dataset it lacks is recorded not_walked, and proves nothing either way.",
+  "source": {
+    "project": "librenms/librenms",
+    "license": "GPL-3.0-or-later",
+    "commit": "969add1e845913f00c1c6dd927308e954c017af7",
+    "path": "tests/snmpsim/iosxe_c3850.snmprec",
+    "sha256": "d17316d083ab22926a0c9193cfb9c08971e31ea9a9fd25657e77038cf975d6a4"
+  },
+  "device": {
+    "vendor": "Cisco",
+    "family": "Catalyst 3850",
+    "model": "WS-C3850-48T-S",
+    "firmware": "16.9.6"
+  },
+  "template": "ne_cisco_catalyst_ios_xe_switch",
+  "classification": {
+    "capabilities": {
+      "entity": "absent",
+      "hardware": "ok",
+      "interfaces": "ok",
+      "lag": "ok",
+      "lldp": "empty",
+      "mau": "not_walked",
+      "poe": "not_walked",
+      "stp": "not_walked",
+      "vlan": "ok"
+    },
+    "datasets": {
+      "device": {
+        "errors": [],
+        "rows": 1,
+        "status": "ok",
+        "warnings": []
+      },
+      "hardware": {
+        "errors": [],
+        "rows": 18,
+        "status": "ok",
+        "warnings": []
+      },
+      "interfaces_inventory": {
+        "errors": [],
+        "rows": 174,
+        "status": "ok",
+        "warnings": []
+      },
+      "interfaces_link": {
+        "errors": [],
+        "rows": 174,
+        "status": "ok",
+        "warnings": []
+      },
+      "interfaces_state": {
+        "errors": [],
+        "rows": 174,
+        "status": "ok",
+        "warnings": []
+      },
+      "lag": {
+        "errors": [],
+        "rows": 11,
+        "status": "ok",
+        "warnings": []
+      },
+      "lldp": {
+        "errors": [],
+        "rows": 0,
+        "status": "ok",
+        "warnings": []
+      },
+      "poe": {
+        "errors": [],
+        "rows": 0,
+        "status": "not_walked",
+        "warnings": []
+      },
+      "poe_power": {
+        "errors": [],
+        "rows": 0,
+        "status": "not_walked",
+        "warnings": []
+      },
+      "port_capability": {
+        "errors": [],
+        "rows": 0,
+        "status": "not_walked",
+        "warnings": []
+      },
+      "stp": {
+        "errors": [],
+        "rows": 0,
+        "status": "not_walked",
+        "warnings": []
+      },
+      "vlan": {
+        "errors": [],
+        "rows": 153,
+        "status": "ok",
+        "warnings": []
+      }
+    },
+    "format": "network-explorer-public-classification-1",
+    "template": "ne_cisco_catalyst_ios_xe_switch"
+  }
+}

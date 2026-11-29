@@ -4,6 +4,24 @@ All notable changes are recorded here. Versions follow [Semantic Versioning](htt
 
 ## [Unreleased]
 
+## [2.4.0] - 2026-11-29
+
+### Added
+- Two Cisco Catalyst switch templates, each linked on its own instead of the Generic Switch. `ne_cisco_catalyst_ios_xe_switch` covers IOS XE 16 and later (Catalyst 9200 to 9600, and the 3650 and 3850 on 16.x); `ne_cisco_catalyst_ios_switch` covers classic IOS (the 2960 family, 3560/3750 and Catalyst 1000). Catalyst differs from the standard MIBs, and each template reads it the Catalyst way:
+  - VLANs from CISCO-VTP-MIB and CISCO-VLAN-MEMBERSHIP-MIB: Catalyst has no Q-BRIDGE-MIB, so the Generic Switch finds no VLANs on it.
+  - Port-channels as propVirtual(53) interfaces with Ethernet members in ifStackTable, plus PAgP and static bundles from CISCO-PAGP-MIB. The Generic Switch finds none, because it looks for ifType 161.
+  - Stack members numbered as Catalyst numbers them. ENTITY-MIB's relative positions put a 2960-X stack's switch 1 at member 0 and a standalone 9300 at 0.
+  - PoE ports joined to their interfaces through ENTITY-MIB, with the power each port's device draws.
+  - Hardware health: temperature, fans and power supplies (CISCO-ENVMON-MIB), and the CPU and memory of the active stack member (CISCO-PROCESS-MIB, CISCO-MEMORY-POOL-MIB).
+
+  Spanning tree covers VLAN 1 only: per-VLAN instances need SNMP contexts, which native items cannot select. [Choosing a template](templates/specifications/TEMPLATE_SELECTION.md) says which switch takes which template; a Catalyst 1200 or 1300 stays on the Small Business template.
+- A qualification state, *Public capture tested*. It means our normalisers produced the capability from a walk of a real device that another project published. The evidence cites the walk (project, commit, path, SHA-256) and keeps only the derived outcome, never the walk, which stays under its own licence. `qualify.py classify --public` writes it, and `qualify.py verify-public` re-checks it against local copies. The matrix lists eleven Catalyst models and firmware tested this way on LibreNMS's snmpsim captures.
+
+### Changed
+- `capture_walk.py` refuses subtrees that return credentials, on their own or inside a wider subtree. These are ENTITY-MIB `entLogicalCommunity`, the SNMPv3 framework tables, NET-SNMP's agent MIBs and HP-VSF-VC-MIB's SNMP community. It also refuses whole vendor trees.
+- The shared normalisers gained options for vendors that bend the standard MIBs. The LAG producer can count other interface types as bundles, and read CISCO-PAGP-MIB. The VLAN producer can read a PVID table indexed by ifIndex (HPE Comware). The PoE producer can join ports through ENTITY-MIB. The interface inventory can apply Catalyst stack numbering. The existing templates use none of these options. One change applies to every template: an LLDP local port whose agent reports no subtype is now placed by an exact, unique ifName, where before it was left unplaced. The output of every template is unchanged on every committed capture.
+- The anonymiser and the evidence checks treat CISCO-VTP-MIB `vtpVlanName` as a VLAN name.
+
 ## [2.3.3] - 2026-11-28
 
 ### Fixed

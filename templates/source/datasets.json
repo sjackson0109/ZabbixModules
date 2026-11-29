@@ -1,5 +1,5 @@
 {
-  "comment": "Single source for the native SNMP templates and producers: the template generator, the Node tests and qualify.py read this file. Each raw walk includes the join columns its normaliser needs. A producer with a templates list belongs to those templates only; one without belongs to every template that has its component.",
+  "comment": "Single source for the native SNMP templates and producers: the template generator, the Node tests and qualify.py read this file. Each raw walk includes the join columns its normaliser needs. A producer with a templates list belongs to those templates only; one without belongs to every template that has its component, except those in its exclude_templates list (templates with a vendor producer of their own for that dataset). A template's component_descriptions replace the generator's description of a component where the template reads it from other MIBs.",
   "templates": [
     {
       "template": "ne__generic_switch", "name": "Network Explorer - Generic Switch",
@@ -26,6 +26,32 @@
       "components": ["Base", "Interfaces", "Port Capability", "LLDP", "VLAN", "STP", "LAG", "Hardware Health", "PoE"],
       "disabled": ["Port Capability", "Hardware Health"], "dashboard": true,
       "description": "Link this one template, instead of the Generic Switch, to a Cisco Business 220 (CBS220) smart switch. It collects everything the Generic Switch does, with its PoE ports named after their interfaces. Hardware health (temperature, fans and power supplies from CISCO-ENVMON-MIB, which Cisco's data sheet lists for the series) is included but disabled: firmware 2.0.2.15 does not answer that MIB. Enable it only on a switch whose firmware does. Port capability is included but disabled, because the CBS220 does not implement MAU-MIB. The qualification matrix (docs/qualification/MATRIX.md) lists the models and firmware this has been tested on."
+    },
+    {
+      "template": "ne_cisco_catalyst_ios_xe_switch", "name": "Network Explorer - Cisco Catalyst IOS XE Switch",
+      "comment": "IOS XE 16 and later (Catalyst 9000, and 3650/3850 on 16.x). Classic IOS has its own template: its CPU, memory and ENTITY layouts differ. Catalyst implements no Q-BRIDGE-MIB, reports port-channels as propVirtual(53) and numbers PSE ports within their unit, so VLAN, LAG, PoE and the interface inventory have Catalyst producers.",
+      "components": ["Base", "Interfaces", "Port Capability", "LLDP", "VLAN", "STP", "LAG", "Hardware Health", "PoE"],
+      "dashboard": true,
+      "component_descriptions": {
+        "VLAN": "VLAN table and per-port membership (CISCO-VTP-MIB, CISCO-VLAN-MEMBERSHIP-MIB).",
+        "STP": "Spanning tree bridge and port state (BRIDGE-MIB) in the default SNMP context: VLAN 1 on a PVST+ switch.",
+        "LAG": "Port-channels and their members (ifStackTable, IEEE8023-LAG-MIB, CISCO-PAGP-MIB).",
+        "PoE": "Power over Ethernet: budget, consumption and status per PSE group (POWER-ETHERNET-MIB), each port joined to its interface through ENTITY-MIB, with the power each port draws (CISCO-POWER-ETHERNET-EXT-MIB)."
+      },
+      "description": "Link this one template, instead of the Generic Switch, to a Cisco Catalyst switch on IOS XE 16 or later: Catalyst 9200, 9300, 9400, 9500 and 9600, and the 3650 and 3850 on 16.x. It collects everything the Generic Switch does, read the way Catalyst reports it: VLANs from CISCO-VTP-MIB and CISCO-VLAN-MEMBERSHIP-MIB, since Catalyst has no Q-BRIDGE-MIB; port-channels from ifStackTable, IEEE8023-LAG-MIB and CISCO-PAGP-MIB; stack members numbered as CISCO-STACKWISE-MIB numbers them; PoE ports joined to their interfaces through ENTITY-MIB, with the power each one draws. Hardware health covers temperature, fans and power supplies against the device's own verdicts (CISCO-ENVMON-MIB), and the CPU and memory of the active stack member (CISCO-PROCESS-MIB). Spanning tree is read in the default SNMP context, which on a PVST+ switch is VLAN 1 only. LLDP neighbours appear only where LLDP is enabled (lldp run). The qualification matrix (docs/qualification/MATRIX.md) lists the models and firmware this has been tested on."
+    },
+    {
+      "template": "ne_cisco_catalyst_ios_switch", "name": "Network Explorer - Cisco Catalyst IOS Switch",
+      "comment": "Classic IOS (2960 family, 3560/3750, Catalyst 1000). The same Catalyst producers as the IOS XE template; hardware falls back to the IOSd processor pool for memory, the only memory classic IOS reports.",
+      "components": ["Base", "Interfaces", "Port Capability", "LLDP", "VLAN", "STP", "LAG", "Hardware Health", "PoE"],
+      "disabled": ["Port Capability"], "dashboard": true,
+      "component_descriptions": {
+        "VLAN": "VLAN table and per-port membership (CISCO-VTP-MIB, CISCO-VLAN-MEMBERSHIP-MIB).",
+        "STP": "Spanning tree bridge and port state (BRIDGE-MIB) in the default SNMP context: VLAN 1 on a PVST+ switch.",
+        "LAG": "Port-channels and their members (ifStackTable, IEEE8023-LAG-MIB, CISCO-PAGP-MIB).",
+        "PoE": "Power over Ethernet: budget, consumption and status per PSE group (POWER-ETHERNET-MIB), each port joined to its interface through ENTITY-MIB, with the power each port draws (CISCO-POWER-ETHERNET-EXT-MIB)."
+      },
+      "description": "Link this one template, instead of the Generic Switch, to a Cisco Catalyst switch on classic IOS: the 2960-X, 2960-XR, 2960-L and 2960-Plus, the 3560-X and 3750-X, and the Catalyst 1000. It collects everything the Generic Switch does, read the way Catalyst reports it: VLANs from CISCO-VTP-MIB and CISCO-VLAN-MEMBERSHIP-MIB, since Catalyst has no Q-BRIDGE-MIB; port-channels from ifStackTable, IEEE8023-LAG-MIB and CISCO-PAGP-MIB; stack members numbered as CISCO-STACKWISE-MIB numbers them; PoE ports joined to their interfaces through ENTITY-MIB, with the power each one draws. Hardware health covers temperature, fans and power supplies against the device's own verdicts (CISCO-ENVMON-MIB), the CPU (CISCO-PROCESS-MIB) and the processor memory pool (CISCO-MEMORY-POOL-MIB). Spanning tree is read in the default SNMP context, which on a PVST+ switch is VLAN 1 only. LLDP neighbours appear only where LLDP is enabled (lldp run). Port capability is included but disabled: Cisco does not list MAU-MIB for these models. The qualification matrix (docs/qualification/MATRIX.md) lists the models and firmware this has been tested on."
     },
     {
       "template": "ne_dell_n_series_switch", "name": "Network Explorer - Dell N Series Switch",
@@ -67,6 +93,7 @@
     },
     {
       "dataset": "interfaces", "variant": "inventory", "template": "Interfaces", "script": "interfaces.js", "call": "normaliseInterfaces(w, e)",
+      "exclude_templates": ["ne_cisco_catalyst_ios_xe_switch", "ne_cisco_catalyst_ios_switch"],
       "adapter": "standard-if-inventory", "raw_key": "ne.raw.if.inventory", "attempt_key": "ne.interfaces.inventory.attempt",
       "snapshot_keys": ["ne.interfaces.inventory"], "interval_macro": "{$NE.IF.INVENTORY.INTERVAL}", "interval": "1h", "stale": "3h",
       "walk": ["1.3.6.1.2.1.1.3", "1.3.6.1.2.1.2.1", "1.3.6.1.2.1.2.2.1.2", "1.3.6.1.2.1.2.2.1.3", "1.3.6.1.2.1.2.2.1.4",
@@ -75,6 +102,20 @@
                "1.3.6.1.2.1.31.1.2.1.3", "1.3.6.1.2.1.10.7.2.1.19",
                "1.3.6.1.2.1.47.1.1.1.1.4", "1.3.6.1.2.1.47.1.1.1.1.5", "1.3.6.1.2.1.47.1.1.1.1.6",
                "1.3.6.1.2.1.47.1.3.2.1.2"]
+    },
+    {
+      "dataset": "interfaces", "variant": "inventory", "template": "Interfaces",
+      "templates": ["ne_cisco_catalyst_ios_xe_switch", "ne_cisco_catalyst_ios_switch"],
+      "comment": "The standard inventory walk plus cswSwitchNumCurrent: Catalyst gives a stack member's number by its chassis index, not by entPhysicalParentRelPos (a 2960-X stack reports 0, 2 and 3 there).",
+      "script": "interfaces.js", "call": "normaliseInterfaces(w, e, {members: 'cisco-stackwise'})",
+      "adapter": "cisco-if-inventory", "raw_key": "ne.raw.if.inventory.cisco", "attempt_key": "ne.interfaces.inventory.attempt",
+      "snapshot_keys": ["ne.interfaces.inventory"], "interval_macro": "{$NE.IF.INVENTORY.INTERVAL}", "interval": "1h", "stale": "3h",
+      "walk": ["1.3.6.1.2.1.1.3", "1.3.6.1.2.1.2.1", "1.3.6.1.2.1.2.2.1.2", "1.3.6.1.2.1.2.2.1.3", "1.3.6.1.2.1.2.2.1.4",
+               "1.3.6.1.2.1.2.2.1.5", "1.3.6.1.2.1.2.2.1.6", "1.3.6.1.2.1.2.2.1.7", "1.3.6.1.2.1.2.2.1.8", "1.3.6.1.2.1.2.2.1.9",
+               "1.3.6.1.2.1.31.1.1.1.1", "1.3.6.1.2.1.31.1.1.1.15", "1.3.6.1.2.1.31.1.1.1.17", "1.3.6.1.2.1.31.1.1.1.18",
+               "1.3.6.1.2.1.31.1.2.1.3", "1.3.6.1.2.1.10.7.2.1.19",
+               "1.3.6.1.2.1.47.1.1.1.1.4", "1.3.6.1.2.1.47.1.1.1.1.5", "1.3.6.1.2.1.47.1.1.1.1.6",
+               "1.3.6.1.2.1.47.1.3.2.1.2", "1.3.6.1.4.1.9.9.500.1.2.1.1.1"]
     },
     {
       "dataset": "port_capability", "template": "Port Capability", "script": "port_capability.js", "call": "normalisePortCapability(w, e)",
@@ -93,11 +134,24 @@
     },
     {
       "dataset": "vlan", "template": "VLAN", "script": "vlan.js", "call": "normaliseVlan(w, e)",
+      "exclude_templates": ["ne_cisco_catalyst_ios_xe_switch", "ne_cisco_catalyst_ios_switch"],
       "adapter": "standard-q-bridge", "raw_key": "ne.raw.vlan", "attempt_key": "ne.vlan.attempt",
       "snapshot_keys": ["ne.vlan.snapshot"], "interval_macro": "{$NE.VLAN.INTERVAL}", "interval": "30m", "stale": "90m",
       "walk": ["1.3.6.1.2.1.1.3", "1.3.6.1.2.1.2.2.1.2", "1.3.6.1.2.1.31.1.1.1.1", "1.3.6.1.2.1.17.1.4.1.2",
                "1.3.6.1.2.1.17.7.1.4.3.1", "1.3.6.1.2.1.17.7.1.4.2.1.4", "1.3.6.1.2.1.17.7.1.4.2.1.5",
                "1.3.6.1.2.1.17.7.1.4.2.1.6", "1.3.6.1.2.1.17.7.1.4.5.1.1", "1.3.6.1.2.1.17.7.1.4.5.1.2"]
+    },
+    {
+      "dataset": "vlan", "template": "VLAN", "templates": ["ne_cisco_catalyst_ios_xe_switch", "ne_cisco_catalyst_ios_switch"],
+      "comment": "Catalyst implements no Q-BRIDGE-MIB. VLANs come from vtpVlanTable (state, type, name), trunks from vlanTrunkPortTable (allowed-VLAN bitmaps by VLAN ID, native VLAN, trunking status, encapsulation) and access ports from vmMembershipTable; all are indexed by ifIndex.",
+      "script": "vtp.js", "call": "normaliseCiscoVlan(w, e)",
+      "adapter": "cisco-vtp", "raw_key": "ne.raw.vlan.cisco", "attempt_key": "ne.vlan.attempt",
+      "snapshot_keys": ["ne.vlan.snapshot"], "interval_macro": "{$NE.VLAN.INTERVAL}", "interval": "30m", "stale": "90m",
+      "walk": ["1.3.6.1.2.1.1.3", "1.3.6.1.2.1.2.2.1.2", "1.3.6.1.2.1.31.1.1.1.1",
+               "1.3.6.1.4.1.9.9.46.1.3.1.1.2", "1.3.6.1.4.1.9.9.46.1.3.1.1.3", "1.3.6.1.4.1.9.9.46.1.3.1.1.4",
+               "1.3.6.1.4.1.9.9.46.1.6.1.1.4", "1.3.6.1.4.1.9.9.46.1.6.1.1.5", "1.3.6.1.4.1.9.9.46.1.6.1.1.14",
+               "1.3.6.1.4.1.9.9.46.1.6.1.1.16", "1.3.6.1.4.1.9.9.46.1.6.1.1.17", "1.3.6.1.4.1.9.9.46.1.6.1.1.18",
+               "1.3.6.1.4.1.9.9.46.1.6.1.1.19", "1.3.6.1.4.1.9.9.68.1.2.2.1.2"]
     },
     {
       "dataset": "stp", "template": "STP", "script": "stp.js", "call": "normaliseStp(w, e)",
@@ -108,12 +162,25 @@
     },
     {
       "dataset": "lag", "template": "LAG", "script": "lag.js", "call": "normaliseLag(w, e)",
+      "exclude_templates": ["ne_cisco_catalyst_ios_xe_switch", "ne_cisco_catalyst_ios_switch"],
       "adapter": "standard-ieee8023-lag", "raw_key": "ne.raw.lag", "attempt_key": "ne.lag.attempt",
       "snapshot_keys": ["ne.lag.snapshot"], "interval_macro": "{$NE.LAG.INTERVAL}", "interval": "15m", "stale": "45m",
       "walk": ["1.3.6.1.2.1.1.3", "1.3.6.1.2.1.2.2.1.2", "1.3.6.1.2.1.2.2.1.3", "1.3.6.1.2.1.2.2.1.8", "1.3.6.1.2.1.31.1.1.1.1",
                "1.3.6.1.2.1.31.1.2.1.3", "1.2.840.10006.300.43.1.1.1.1.4", "1.2.840.10006.300.43.1.1.1.1.5",
                "1.2.840.10006.300.43.1.1.1.1.8", "1.2.840.10006.300.43.1.2.1.1.12", "1.2.840.10006.300.43.1.2.1.1.13",
                "1.2.840.10006.300.43.1.2.1.1.17", "1.2.840.10006.300.43.1.2.1.1.21"]
+    },
+    {
+      "dataset": "lag", "template": "LAG", "templates": ["ne_cisco_catalyst_ios_xe_switch", "ne_cisco_catalyst_ios_switch"],
+      "comment": "Catalyst port-channels are propVirtual(53), not ieee8023adLag(161): one counts when its active ifStack lower layers are all Ethernet ports, which leaves out StackPort/StackSub and SVIs. pagpEtherChannelTable (operation mode and group ifIndex) adds PAgP and static bundles that IEEE8023-LAG-MIB does not list.",
+      "script": "lag.js", "call": "normaliseLag(w, e, {aggregateTypes: [161, 53], pagp: true})",
+      "adapter": "cisco-lag", "raw_key": "ne.raw.lag.cisco", "attempt_key": "ne.lag.attempt",
+      "snapshot_keys": ["ne.lag.snapshot"], "interval_macro": "{$NE.LAG.INTERVAL}", "interval": "15m", "stale": "45m",
+      "walk": ["1.3.6.1.2.1.1.3", "1.3.6.1.2.1.2.2.1.2", "1.3.6.1.2.1.2.2.1.3", "1.3.6.1.2.1.2.2.1.8", "1.3.6.1.2.1.31.1.1.1.1",
+               "1.3.6.1.2.1.31.1.2.1.3", "1.2.840.10006.300.43.1.1.1.1.4", "1.2.840.10006.300.43.1.1.1.1.5",
+               "1.2.840.10006.300.43.1.1.1.1.8", "1.2.840.10006.300.43.1.2.1.1.12", "1.2.840.10006.300.43.1.2.1.1.13",
+               "1.2.840.10006.300.43.1.2.1.1.17", "1.2.840.10006.300.43.1.2.1.1.21",
+               "1.3.6.1.4.1.9.9.98.1.1.1.1.1", "1.3.6.1.4.1.9.9.98.1.1.1.1.8"]
     },
     {
       "dataset": "hardware", "template": "Hardware Health", "templates": ["ne_cisco_small_business_switch"],
@@ -169,6 +236,24 @@
                "1.3.6.1.4.1.9.9.13.1.5.1.4"]
     },
     {
+      "dataset": "hardware", "template": "Hardware Health", "templates": ["ne_cisco_catalyst_ios_xe_switch", "ne_cisco_catalyst_ios_switch"],
+      "comment": "CISCO-ENVMON-MIB parts as for the CBS220, plus cpmCPUTotalTable (CPU, and on IOS XE the platform's memory per CPU row), ciscoMemoryPoolTable (the processor pool, which is all classic IOS reports) and cswSwitchRole (which IOS XE stack member is active).",
+      "scripts": ["lib.js", "hw.js", "envmon.js", "catalyst.js"], "call": "normaliseCatalystHardware(w, e)",
+      "adapter": "cisco-catalyst-hardware", "raw_key": "ne.raw.hw.catalyst", "attempt_key": "ne.hardware.attempt",
+      "snapshot_keys": ["ne.hardware.snapshot"], "interval_macro": "{$NE.HARDWARE.INTERVAL}", "interval": "5m", "stale": "15m",
+      "provides": ["cpu", "memory", "fan", "psu", "temperature"],
+      "walk": ["1.3.6.1.2.1.1.3", "1.3.6.1.4.1.9.9.13.1.3.1.2", "1.3.6.1.4.1.9.9.13.1.3.1.3", "1.3.6.1.4.1.9.9.13.1.3.1.4",
+               "1.3.6.1.4.1.9.9.13.1.3.1.6", "1.3.6.1.4.1.9.9.13.1.3.1.7", "1.3.6.1.4.1.9.9.13.1.4.1.2",
+               "1.3.6.1.4.1.9.9.13.1.4.1.3", "1.3.6.1.4.1.9.9.13.1.5.1.2", "1.3.6.1.4.1.9.9.13.1.5.1.3",
+               "1.3.6.1.4.1.9.9.13.1.5.1.4",
+               "1.3.6.1.4.1.9.9.109.1.1.1.1.2", "1.3.6.1.4.1.9.9.109.1.1.1.1.3", "1.3.6.1.4.1.9.9.109.1.1.1.1.4",
+               "1.3.6.1.4.1.9.9.109.1.1.1.1.5", "1.3.6.1.4.1.9.9.109.1.1.1.1.6", "1.3.6.1.4.1.9.9.109.1.1.1.1.7",
+               "1.3.6.1.4.1.9.9.109.1.1.1.1.8", "1.3.6.1.4.1.9.9.109.1.1.1.1.12", "1.3.6.1.4.1.9.9.109.1.1.1.1.13",
+               "1.3.6.1.4.1.9.9.109.1.1.1.1.17", "1.3.6.1.4.1.9.9.109.1.1.1.1.19",
+               "1.3.6.1.4.1.9.9.48.1.1.1.4", "1.3.6.1.4.1.9.9.48.1.1.1.5", "1.3.6.1.4.1.9.9.48.1.1.1.6",
+               "1.3.6.1.4.1.9.9.500.1.2.1.1.3"]
+    },
+    {
       "dataset": "poe", "template": "PoE", "templates": ["ne__generic_switch", "ne_dell_x_series_switch"],
       "comment": "RFC 3621 does not map a PSE port to an interface, so these ports are named by group and port.",
       "script": "poe.js", "call": "normalisePoe(w, e, null, null)",
@@ -195,6 +280,19 @@
                "1.3.6.1.2.1.105.1.3.1.1.3", "1.3.6.1.2.1.105.1.3.1.1.5"]
     },
     {
+      "dataset": "poe", "template": "PoE", "templates": ["ne_cisco_catalyst_ios_xe_switch", "ne_cisco_catalyst_ios_switch"],
+      "comment": "Catalyst numbers each PSE port within its stack unit (or line-card slot), not by ifIndex. cpeExtPsePortEntPhyIndex names the port's ENTITY-MIB entry and entAliasMappingIdentifier points that entry at its ifIndex.",
+      "script": "poe.js", "call": "normalisePoe(w, e, 'entphysical', null)",
+      "adapter": "cisco-poe", "raw_key": "ne.raw.poe.cisco", "attempt_key": "ne.poe.attempt",
+      "snapshot_keys": ["ne.poe.snapshot"], "interval_macro": "{$NE.POE.INTERVAL}", "interval": "5m", "stale": "15m",
+      "provides": ["pse", "port"],
+      "walk": ["1.3.6.1.2.1.1.3", "1.3.6.1.2.1.2.2.1.2", "1.3.6.1.2.1.31.1.1.1.1", "1.3.6.1.2.1.47.1.3.2.1.2",
+               "1.3.6.1.2.1.105.1.1.1.3", "1.3.6.1.2.1.105.1.1.1.6", "1.3.6.1.2.1.105.1.1.1.7",
+               "1.3.6.1.2.1.105.1.1.1.8", "1.3.6.1.2.1.105.1.1.1.10", "1.3.6.1.2.1.105.1.1.1.11", "1.3.6.1.2.1.105.1.1.1.12",
+               "1.3.6.1.2.1.105.1.1.1.13", "1.3.6.1.2.1.105.1.1.1.14", "1.3.6.1.2.1.105.1.3.1.1.2",
+               "1.3.6.1.2.1.105.1.3.1.1.3", "1.3.6.1.2.1.105.1.3.1.1.5", "1.3.6.1.4.1.9.9.402.1.2.1.11"]
+    },
+    {
       "dataset": "poe", "variant": "power", "template": "PoE",
       "templates": ["ne__generic_switch", "ne_dell_x_series_switch", "ne_dell_n_series_switch", "ne_cisco_cbs220_switch"],
       "comment": "Unit consumption against its budget, every 15 minutes. Port enable and detection status list the ports; their readings are numeric items only, so no snapshot is stored.",
@@ -215,6 +313,17 @@
       "walk": ["1.3.6.1.2.1.1.3", "1.3.6.1.2.1.105.1.1.1.3", "1.3.6.1.2.1.105.1.1.1.6", "1.3.6.1.2.1.105.1.3.1.1.2",
                "1.3.6.1.2.1.105.1.3.1.1.3", "1.3.6.1.2.1.105.1.3.1.1.4",
                "1.3.6.1.4.1.9.6.1.101.108.1.1.5", "1.3.6.1.4.1.9.6.1.101.108.1.1.9"]
+    },
+    {
+      "dataset": "poe", "variant": "power", "template": "PoE", "templates": ["ne_cisco_catalyst_ios_xe_switch", "ne_cisco_catalyst_ios_switch"],
+      "comment": "As the standard power walk, plus cpeExtPsePortPwrConsumption (the power each port's device draws) and cpeExtPsePortPwrMax (the most the port will give it), both milliwatts.",
+      "script": "poe.js", "call": "normalisePoe(w, e, null, 'cisco')",
+      "adapter": "cisco-poe-power", "raw_key": "ne.raw.poe.power.cisco", "attempt_key": "ne.poe.power.attempt",
+      "snapshot_keys": [], "interval_macro": "{$NE.POE.POWER.INTERVAL}", "interval": "15m", "stale": "45m",
+      "provides": ["pse_power", "port_power"],
+      "walk": ["1.3.6.1.2.1.1.3", "1.3.6.1.2.1.105.1.1.1.3", "1.3.6.1.2.1.105.1.1.1.6", "1.3.6.1.2.1.105.1.3.1.1.2",
+               "1.3.6.1.2.1.105.1.3.1.1.3", "1.3.6.1.2.1.105.1.3.1.1.4",
+               "1.3.6.1.4.1.9.9.402.1.2.1.6", "1.3.6.1.4.1.9.9.402.1.2.1.9"]
     }
   ]
 }

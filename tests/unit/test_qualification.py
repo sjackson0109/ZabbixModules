@@ -51,7 +51,78 @@ def test_committed_classifications_match_a_fresh_replay():
     index = qualify.evidence_index()
     assert index, "the synthetic lab evidence is committed"
     for ident, item in index.items():
+        if item["kind"] == "public":
+            continue   # no walk here to replay: verify-public replays it from a copy of the cited file
         assert qualify.classify_evidence(item) == item["classification"], ident
+
+
+PUBLIC_WALK = "\n".join([   # an invented public capture: no sysUpTime, like many of LibreNMS's
+    "1.3.6.1.2.1.1.1.0|4|Acme switch", "1.3.6.1.2.1.2.1.0|2|1",
+    "1.3.6.1.2.1.2.2.1.2.1|4|Gi1/0/1", "1.3.6.1.2.1.31.1.1.1.1.1|4|Gi1/0/1", "1.3.6.1.2.1.2.2.1.3.1|2|6",
+    "1.3.6.1.2.1.2.2.1.7.1|2|1", "1.3.6.1.2.1.2.2.1.8.1|2|1"]) + "\n"
+
+
+def public_evidence(tmp_path: Path, walk: Path) -> Path:
+    directory = tmp_path / "evidence" / "public-acme"
+    directory.mkdir(parents=True)
+    record = {"id": "public-acme", "kind": "public", "description": "An invented public capture.",
+              "source": {"project": "acme/captures", "license": "GPL-3.0-or-later", "commit": "a" * 40,
+                         "path": "tests/snmpsim/" + walk.name, "sha256": qualify.file_sha256(walk)},
+              "device": {"vendor": "Acme", "family": "X", "model": "X-24", "firmware": "1.0"},
+              "template": "ne__generic_switch",
+              "classification": qualify.classify_public(walk, "ne__generic_switch")}
+    (directory / "evidence.json").write_text(json.dumps(record), encoding="utf-8")
+    return directory
+
+
+@needs_node
+def test_a_public_capture_keeps_nothing_of_the_walk_and_lacking_subtrees_are_not_walked(tmp_path):
+    walk = tmp_path / "acme_x24.snmprec"
+    walk.write_text(PUBLIC_WALK, encoding="utf-8")
+    result = qualify.classify_public(walk, "ne__generic_switch")
+    assert set(result) == {"format", "template", "datasets", "capabilities"}   # no sysDescr or any other value
+    assert result["capabilities"]["interfaces"] == "ok"   # replayed although the file has no sysUpTime
+    # A captured walk without LLDP shows it unsupported; a public one only shows it was not captured.
+    assert (result["capabilities"]["lldp"], result["capabilities"]["mau"]) == ("not_walked", "not_walked")
+    directory = public_evidence(tmp_path, walk)
+    assert qualify.check_evidence(directory) == ([], [])
+    item = qualify.load_evidence(directory)
+    assert qualify.verify_public(item, tmp_path) == []
+    walk.write_text(PUBLIC_WALK + "1.3.6.1.2.1.1.5.0|4|changed\n", encoding="utf-8")
+    assert "SHA-256 differs" in qualify.verify_public(item, tmp_path)[0]
+    with pytest.raises(qualify.UsageError):
+        qualify.classify_evidence(item)
+
+
+@needs_node
+def test_public_evidence_must_cite_and_never_hold_its_walk(tmp_path):
+    walk = tmp_path / "acme_x24.snmprec"
+    walk.write_text(PUBLIC_WALK, encoding="utf-8")
+    directory = public_evidence(tmp_path, walk)
+    shutil.copy(walk, directory / "capture.snmprec")
+    assert any("holds only evidence.json" in e for e in qualify.check_evidence(directory)[0])
+    (directory / "capture.snmprec").unlink()
+    record = json.loads((directory / "evidence.json").read_text(encoding="utf-8"))
+    record["source"].pop("commit")
+    record["classification"]["system"] = {"sys_descr": "copied from the walk"}
+    (directory / "evidence.json").write_text(json.dumps(record), encoding="utf-8")
+    errors = qualify.check_evidence(directory)[0]
+    assert any("source must give exactly" in e for e in errors)
+    assert any("keeps nothing of the walk" in e for e in errors)
+
+
+@pytest.mark.parametrize("state, kind, holds", [
+    ("Public capture tested", "public", True),
+    ("Public capture tested", "captured", False),
+    ("Captured-walk tested", "public", False),
+    ("Unsupported", "public", False),
+    ("Partially qualified", "public", False),
+])
+def test_public_evidence_supports_only_its_own_state(state, kind, holds):
+    entry = row(vlan=state)
+    entry["evidence"], entry["limitations"] = ["p"], "Stated."
+    item = evidence("p", kind, vlan="unsupported" if state == "Unsupported" else "ok")
+    assert (qualify.validate_matrix({"rows": [entry]}, {"p": item}) == []) == holds
 
 
 @needs_node
@@ -324,7 +395,7 @@ def test_rendered_matrix_has_every_capability_column():
     for label in ("Interfaces", "ENTITY", "MAU", "LLDP", "VLAN", "STP", "LAG", "Hardware", "PoE", "Known limitations",
                   "Evidence", "Qualified on"):
         assert label in header
-    assert copy.deepcopy(rendered) == qualify.MATRIX_MD.read_text()
+    assert copy.deepcopy(rendered) == qualify.MATRIX_MD.read_text(encoding="utf-8")
 
 
 # --- Wi-Fi Explorer --------------------------------------------------------------------------------------------------

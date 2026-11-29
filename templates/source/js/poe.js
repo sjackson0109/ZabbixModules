@@ -2,8 +2,13 @@
 //   one "pse" row per PSE group (pethMainPseTable): budget, consumption and the device's own usage threshold;
 //   one "port" row per PSE port (pethPsePortTable): detection status, class, priority and the RFC counters.
 // A group is a stack unit or module (pethPsePortGroupIndex). RFC 3621 does not map a PSE port to an interface,
-// so a port joins to one only where captures show how the vendor numbers its ports (portMap 'ifindex': the port
-// index is the ifIndex). The Cisco Small Business vendor table adds the power each port delivers, in milliwatts.
+// so a port joins to one only where the vendor says how:
+//   portMap 'ifindex': the port index is the ifIndex (what captures of Cisco Small Business and Dell show);
+//   portMap 'entphysical': CISCO-POWER-ETHERNET-EXT-MIB cpeExtPsePortEntPhyIndex names the port's ENTITY-MIB entry,
+//     and entAliasMappingIdentifier points that entry at its ifIndex (Cisco Catalyst, whose PSE port index is the
+//     port's number within its stack unit, not an ifIndex).
+// The vendor tables add the power each port delivers, in milliwatts: CISCOSB-POE-MIB rlPethPsePortTable (vendor
+// 'ciscosb') or CISCO-POWER-ETHERNET-EXT-MIB cpeExtPsePortTable (vendor 'cisco').
 
 var POE = {
     PORT: '1.3.6.1.2.1.105.1.1.1',
@@ -12,6 +17,10 @@ var POE = {
     // and 9 (rlPethPsePortOperPowerLimit) are in milliwatts and sit at the same place in the SG300 1.4 layout,
     // whose other columns differ, so only those two are read.
     CISCOSB_PORT: '1.3.6.1.4.1.9.6.1.101.108.1.1',
+    // cpeExtPsePortTable, AUGMENTS pethPsePortEntry: 6 cpeExtPsePortPwrMax and 9 cpeExtPsePortPwrConsumption (the
+    // power the PD draws), both milliwatts; 11 cpeExtPsePortEntPhyIndex.
+    CISCO_PORT: '1.3.6.1.4.1.9.9.402.1.2.1',
+    ENT_ALIAS: '1.3.6.1.2.1.47.1.3.2.1.2',
     DETECTION: {1: 'disabled', 2: 'searching', 3: 'delivering', 4: 'fault', 5: 'test', 6: 'other_fault'},
     OPER: {1: 'on', 2: 'off', 3: 'faulty'},
     PRIORITY: {1: 'critical', 2: 'high', 3: 'low'}
@@ -30,7 +39,25 @@ POE.sort = function (rows) {
     });
 };
 
-// portMap: 'ifindex' or null. vendor: 'ciscosb' or null.
+// {pethPsePortTable index: ifIndex} through cpeExtPsePortEntPhyIndex and entAliasMappingIdentifier.
+POE.entityIfIndex = function (walk) {
+    var entity = NE.table(walk, POE.CISCO_PORT + '.11'), alias = NE.table(walk, POE.ENT_ALIAS), byEntity = {}, out = {}, k;
+    for (k in alias) {
+        if (!alias.hasOwnProperty(k)) { continue; }
+        var target = /^\.?1\.3\.6\.1\.2\.1\.2\.2\.1\.1\.([0-9]+)$/.exec(alias[k].value), parts = k.split('.');
+        // INDEX (entPhysicalIndex, entAliasLogicalIndexOrZero): the row for logical index 0 is the default mapping.
+        if (target && parts.length === 2 && (parts[1] === '0' || !byEntity.hasOwnProperty(parts[0]))) {
+            byEntity[parts[0]] = target[1];
+        }
+    }
+    for (k in entity) {
+        var ent = String(NE.int(entity[k]));
+        if (entity.hasOwnProperty(k) && ent !== '0' && byEntity.hasOwnProperty(ent)) { out[k] = byEntity[ent]; }
+    }
+    return out;
+};
+
+// portMap: 'ifindex', 'entphysical' or null. vendor: 'ciscosb', 'cisco' or null.
 function normalisePoe(walk, env, portMap, vendor) {
     var admin = NE.table(walk, POE.PORT + '.3'), oper = NE.table(walk, POE.MAIN + '.3');
     if (!Object.keys(admin).length && !Object.keys(oper).length) {
@@ -39,13 +66,16 @@ function normalisePoe(walk, env, portMap, vendor) {
     var port = function (n) { return NE.table(walk, POE.PORT + '.' + n); };
     var detection = port(6), priority = port(7), mps = port(8), klass = port(10), invalid = port(11);
     var denied = port(12), overload = port(13), shorted = port(14);
-    var power = vendor === 'ciscosb' ? NE.table(walk, POE.CISCOSB_PORT + '.5') : null;
-    var limit = vendor === 'ciscosb' ? NE.table(walk, POE.CISCOSB_PORT + '.9') : null;
+    var vendorPort = vendor === 'ciscosb' ? [POE.CISCOSB_PORT, 5, 9] : (vendor === 'cisco' ? [POE.CISCO_PORT, 9, 6] : null);
+    var power = vendorPort ? NE.table(walk, vendorPort[0] + '.' + vendorPort[1]) : null;
+    var limit = vendorPort ? NE.table(walk, vendorPort[0] + '.' + vendorPort[2]) : null;
     if (power !== null && Object.keys(admin).length && !Object.keys(power).length) {
         NE.warning(env, 'vendor_power_missing', 'The vendor PoE table is missing, so per-port power is not reported.');
     }
-    var uids = portMap === 'ifindex' ? NE.interfaceIndex(walk, env, true) : {};
-    var names = portMap === 'ifindex' ? NE.table(walk, NE.IF.name) : {};
+    var joined = portMap === 'ifindex' || portMap === 'entphysical';
+    var uids = joined ? NE.interfaceIndex(walk, env, true) : {};
+    var names = joined ? NE.table(walk, NE.IF.name) : {};
+    var ifIndexes = portMap === 'entphysical' ? POE.entityIfIndex(walk) : null;
     var rows = [], ports = {}, k, m;
 
     for (k in admin) {
@@ -67,14 +97,17 @@ function normalisePoe(walk, env, portMap, vendor) {
                    power_mw: null, power_limit_mw: null,
                    mps_absent: POE.count(mps[k]), invalid_signature: POE.count(invalid[k]),
                    power_denied: POE.count(denied[k]), overload: POE.count(overload[k]), short: POE.count(shorted[k])};
-        if (portMap === 'ifindex') {
-            if (uids[String(index)]) {
-                row.if_index = index;
-                row.interface_uid = uids[String(index)];
-                row.name = NE.text(names[String(index)] || null) || row.name;
+        if (joined) {
+            var ifIndex = portMap === 'ifindex' ? String(index) : (ifIndexes[k] || null);
+            if (ifIndex !== null && uids[ifIndex]) {
+                row.if_index = parseInt(ifIndex, 10);
+                row.interface_uid = uids[ifIndex];
+                row.name = NE.text(names[ifIndex] || null) || row.name;
             }
             else {
-                NE.warning(env, 'port_unmapped', 'A PoE port has no interface with its index; it is named by group and port.');
+                NE.warning(env, 'port_unmapped', portMap === 'ifindex'
+                    ? 'A PoE port has no interface with its index; it is named by group and port.'
+                    : 'A PoE port has no ENTITY-MIB mapping to an interface; it is named by group and port.');
             }
         }
         if (power !== null) {
@@ -91,6 +124,7 @@ function normalisePoe(walk, env, portMap, vendor) {
     for (k in oper) {
         if (!oper.hasOwnProperty(k) || !/^[0-9]+$/.test(k)) { continue; }
         var unit = parseInt(k, 10), status = NE.int(oper[k]);
+        // Catalyst groups are stack units on fixed switches but line-card slots on a modular chassis: "Group".
         var pse = {kind: 'pse', uid: 'pse-' + unit, unit: unit, name: (portMap === 'ifindex' ? 'Unit ' : 'Group ') + unit,
                    state: POE.OPER[status] || 'unknown', raw_state: status, power_w: null, consumption_w: null,
                    usage_threshold_pct: null, util_pct: null, port_count: ports[unit] || 0};

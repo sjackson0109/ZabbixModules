@@ -1,0 +1,110 @@
+{
+  "id": "librenms-iosxe-c9400",
+  "kind": "public",
+  "description": "Standalone Catalyst 9404R. Its sysDescr was replaced with another platform's before publication, so the firmware is the chassis's entPhysicalSoftwareRev. Public capture from LibreNMS's snmpsim test data, which holds only the subtrees LibreNMS's own tests read: a dataset it lacks is recorded not_walked, and proves nothing either way.",
+  "source": {
+    "project": "librenms/librenms",
+    "license": "GPL-3.0-or-later",
+    "commit": "969add1e845913f00c1c6dd927308e954c017af7",
+    "path": "tests/snmpsim/iosxe_c9400.snmprec",
+    "sha256": "4cfe314014f710c452a4546cb591c5a9c42a9d3210fa4c405eb844b3a6a0f523"
+  },
+  "device": {
+    "vendor": "Cisco",
+    "family": "Catalyst 9400",
+    "model": "C9404R",
+    "firmware": "16.12.01c"
+  },
+  "template": "ne_cisco_catalyst_ios_xe_switch",
+  "classification": {
+    "capabilities": {
+      "entity": "ok",
+      "hardware": "ok",
+      "interfaces": "ok",
+      "lag": "empty",
+      "lldp": "not_walked",
+      "mau": "not_walked",
+      "poe": "not_walked",
+      "stp": "ok",
+      "vlan": "ok"
+    },
+    "datasets": {
+      "device": {
+        "errors": [],
+        "rows": 1,
+        "status": "ok",
+        "warnings": []
+      },
+      "hardware": {
+        "errors": [],
+        "rows": 39,
+        "status": "ok",
+        "warnings": [
+          "cpu_member_unresolved"
+        ]
+      },
+      "interfaces_inventory": {
+        "errors": [],
+        "rows": 125,
+        "status": "ok",
+        "warnings": []
+      },
+      "interfaces_link": {
+        "errors": [],
+        "rows": 125,
+        "status": "ok",
+        "warnings": []
+      },
+      "interfaces_state": {
+        "errors": [],
+        "rows": 125,
+        "status": "ok",
+        "warnings": []
+      },
+      "lag": {
+        "errors": [],
+        "rows": 0,
+        "status": "ok",
+        "warnings": []
+      },
+      "lldp": {
+        "errors": [],
+        "rows": 0,
+        "status": "not_walked",
+        "warnings": []
+      },
+      "poe": {
+        "errors": [],
+        "rows": 0,
+        "status": "not_walked",
+        "warnings": []
+      },
+      "poe_power": {
+        "errors": [],
+        "rows": 0,
+        "status": "not_walked",
+        "warnings": []
+      },
+      "port_capability": {
+        "errors": [],
+        "rows": 0,
+        "status": "not_walked",
+        "warnings": []
+      },
+      "stp": {
+        "errors": [],
+        "rows": 5,
+        "status": "ok",
+        "warnings": []
+      },
+      "vlan": {
+        "errors": [],
+        "rows": 117,
+        "status": "ok",
+        "warnings": []
+      }
+    },
+    "format": "network-explorer-public-classification-1",
+    "template": "ne_cisco_catalyst_ios_xe_switch"
+  }
+}

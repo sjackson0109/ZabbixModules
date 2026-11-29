@@ -106,6 +106,13 @@ python3 tools/inventory/capture_walk.py --host 10.0.0.10 --label cisco-c2960x-15
   ports and STP, Q-BRIDGE, LLDP, IEEE8023-LAG, POWER-ETHERNET, ENTITY-SENSOR
   and IEEE8021-MSTP. To add a vendor subtree, pass `--extra-subtree <numeric OID>`
   (this option can be repeated).
+- Subtrees that return credentials are refused, on their own or inside a wider
+  subtree: ENTITY-MIB entityLogical (1.3.6.1.2.1.47.1.2, whose
+  `entLogicalCommunity` gives each context's community string, such as Cisco
+  Catalyst's `community@vlan`), the SNMPv3 framework tables (1.3.6.1.6.3),
+  NET-SNMP's agent and extend MIBs (1.3.6.1.4.1.8072) and HP-VSF-VC-MIB's
+  SNMP community (1.3.6.1.4.1.11.2.14.11.5.1.116.1.1.11). So is a whole vendor
+  tree (1.3.6.1.4.1.<enterprise> or wider): name the vendor MIB's tables.
 - Time limits: `--subtree-timeout` (default 120 s) and `--total-timeout`
   (default 900 s). Request pacing is set with `--request-timeout`, `--retries`
   and `--max-repetitions`.
