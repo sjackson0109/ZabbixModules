@@ -552,3 +552,16 @@ def test_hardware_gate_rejects_unsafe_identity():
     envelope = json.loads(observe("ne.raw.hw.ciscosb", CAPTURES / "cisco-sg350x-48p-2.5.9.54" / "capture.snmprec"))
     envelope["data"][-1]["uid"] = "fan-1\"]"
     assert apply(rules["ne.hw.fan.discovery"]["preprocessing"], json.dumps(envelope)) is None
+
+
+def test_every_snmp_oid_fits_zabbix():
+    # Zabbix rejects an SNMP OID over 512 characters on import ("value is too long"). 2.4.0's Catalyst hardware walk
+    # was 736, and no test imported those two templates, so the release shipped templates that cannot be imported.
+    checked = 0
+    for path in sorted((ROOT / "templates" / "native").glob("*/*.yaml")):
+        for template in yaml.safe_load(path.read_text(encoding="utf-8"))["zabbix_export"]["templates"]:
+            for item in template["items"]:
+                if item.get("type") == "SNMP_AGENT":
+                    checked += 1
+                    assert len(item["snmp_oid"]) <= GEN.SNMP_OID_LIMIT == 512, (path.name, item["key"], len(item["snmp_oid"]))
+    assert checked

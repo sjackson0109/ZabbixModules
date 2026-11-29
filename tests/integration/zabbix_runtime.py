@@ -135,9 +135,11 @@ WIFI_LAB_CONFIG = {
 }
 
 
-# Each native template is its own file, named after it, with the host dashboard it carries (None for none).
-SWITCH_TEMPLATES = ("ne__generic_switch", "ne_cisco_cbs220_switch", "ne_cisco_sg300_switch",
-                    "ne_cisco_small_business_switch", "ne_dell_n_series_switch", "ne_dell_x_series_switch")
+# Each native template is its own file, named after it, with the host dashboard it carries (None for none). The switch
+# templates come from the manifest, so a new one cannot miss the import check: 2.4.0 shipped two Catalyst templates
+# that Zabbix rejects, because a hand-kept list here did not name them.
+SWITCH_TEMPLATES = tuple(profile["template"] for profile in json.loads(
+    (ROOT / "templates/source/datasets.json").read_text(encoding="utf-8"))["templates"])
 NATIVE_DASHBOARDS = {**{f"{t}.yaml": [(t, "Network Explorer")] for t in SWITCH_TEMPLATES},
                      **{f"{t}.yaml": [(t, dashboard)] for t, dashboard in (
                          ("we__generic_access_point", "Wi-Fi Explorer"),
@@ -149,6 +151,10 @@ def native_template_checks(config: dict, api, result: dict) -> None:
     """The generated device templates import with their host dashboards, whatever modules are enabled."""
     rules = {k: {"createMissing": True, "updateExisting": True}
              for k in ["template_groups", "templates", "items", "triggers", "discoveryRules", "valueMaps", "templateDashboards"]}
+    generated = {path.name for path in (ROOT / "templates/native" / config["version"]).glob("*.yaml")}
+    assert_that(generated == set(NATIVE_DASHBOARDS),
+                f"Templates without an import check: {sorted(generated - set(NATIVE_DASHBOARDS))}; "
+                f"checks without a template: {sorted(set(NATIVE_DASHBOARDS) - generated)}.")
     for file, expected in NATIVE_DASHBOARDS.items():
         native = ROOT / "templates/native" / config["version"] / file
         source = native.read_text(encoding="utf-8")
