@@ -1,7 +1,8 @@
 """The walk parser and octet helpers in templates/source/js/lib.js, run in Duktape (Zabbix's JavaScript engine).
 
 2.3.2 rewrote them for speed: a Dell N4064's VLAN walk took over Zabbix's 10-second script limit. These tests hold the
-rewritten helpers to the 2.3.0 implementations, kept below verbatim, on edge cases and random input.
+rewritten helpers to the 2.3.0 implementations, kept below verbatim, on edge cases and random input. The one intended
+change since is marked in the reference: 2.4.2 types an untyped number as Timeticks, as Zabbix prints TimeTicks.
 """
 from __future__ import annotations
 
@@ -51,6 +52,7 @@ OLD.parseWalk = function (text) {
                 eol = next;
             }
             value = value.replace(/\s+$/, '');
+            if (!m[2] && /^[0-9]+$/.test(value)) { type = 'Timeticks'; }  // 2.4.2
         }
         if (/^No (Such|more) /.test(value)) { type = 'MISSING'; }
         if (!rows.hasOwnProperty(oid)) { order.push(oid); }
@@ -136,3 +138,21 @@ def test_rewritten_helpers_match_the_2_3_0_ones_on_random_input():
     hex_cases = ["".join(rng.choice(alphabet[:16]) for _ in range(rng.randrange(0, 60))) for _ in range(1500)]
     walks = ["".join(rng.choice(alphabet) for _ in range(rng.randrange(0, 80))) for _ in range(1500)]
     assert compare(hex_cases, walks) == []
+
+
+
+def parse(text: str) -> dict:
+    return json.loads(dukpy.evaljs(LIB + "\nJSON.stringify(NE.parseWalk(dukpy['text']).rows)", text=text))
+
+
+def test_untyped_number_is_timeticks_as_zabbix_prints_it():
+    """Zabbix walks with net-snmp's numeric TimeTicks option (-Ot), so TimeTicks arrive as bare numbers."""
+    rows = parse('.1.3.6.1.2.1.1.3.0 = 42199904\n'
+                 '.1.3.6.1.4.1.9.6.1.101.53.15.1.14.1 = 8640804\n'
+                 '.1.3.6.1.2.1.1.3.0.1 = Timeticks: (5) 0:00:00.05\n'
+                 '.1.2.1 = INTEGER: 7\n.1.2.2 = Gauge32: 7\n.1.2.3 = ""\n.1.2.4 = STRING: "42"\n.1.2.5 = 4 2\n')
+    assert {oid: row["type"] for oid, row in rows.items()} == {
+        "1.3.6.1.2.1.1.3.0": "Timeticks", "1.3.6.1.4.1.9.6.1.101.53.15.1.14.1": "Timeticks",
+        "1.3.6.1.2.1.1.3.0.1": "Timeticks", "1.2.1": "INTEGER", "1.2.2": "Gauge32", "1.2.3": "STRING",
+        "1.2.4": "STRING", "1.2.5": "STRING"}
+    assert rows["1.3.6.1.4.1.9.6.1.101.53.15.1.14.1"]["value"] == "8640804"

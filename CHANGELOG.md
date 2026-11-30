@@ -4,6 +4,12 @@ All notable changes are recorded here. Versions follow [Semantic Versioning](htt
 
 ## [Unreleased]
 
+## [2.4.2] - 2026-11-30
+
+### Fixed
+- The Cisco Small Business, SG300 and Dell X Series templates reported no temperatures. Their hardware outcome was `partial` with `layout_mismatch` on every switch, so the dataset never counted as a success. Zabbix prints a TimeTicks value in walk output as a bare number: it walks with net-snmp's numeric TimeTicks option. The hardware producer recognises its table's layout by the TimeTicks column, and the walk parser left that column untyped, so the layout never matched. The parser now types an untyped number as TimeTicks, because no other SNMP type prints that way. CPU, fans and power supplies were reported throughout. Temperatures were missing on every one of these switches from 2.3.0 to 2.4.1.
+- The test harness printed TimeTicks as `Timeticks: N`, the form `snmpwalk` prints by default, so tests passed on captures that real Zabbix would have failed. It now prints them as Zabbix does, and the hardware tests fail without the parser fix. The qualification matrix rows for these templates had listed hardware as tested; it now holds in Zabbix too.
+
 ## [2.4.1] - 2026-11-29
 
 ### Fixed

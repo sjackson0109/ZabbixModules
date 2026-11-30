@@ -90,7 +90,9 @@ function renderValue(tag, value) {
     case '64x': return 'IpAddress: ' + [...Buffer.from(value, 'hex')].join('.');
     case '65': return 'Counter32: ' + value;
     case '66': return 'Gauge32: ' + value;
-    case '67': return 'Timeticks: ' + value;
+    // Zabbix walks with net-snmp's numeric TimeTicks option (-Ot): a bare number, no type
+    // (zbx_set_snmp_bulkwalk_options sets numeric_ts in src/libs/zbxpoller/checks_snmp.c, 7.0 and 7.4).
+    case '67': return value;
     case '70': return 'Counter64: ' + value;
     default: throw new Error(`unsupported snmprec tag ${tag}`);
   }

@@ -7,7 +7,7 @@ var NE = {};
 NE.SCHEMA = '1.1';
 // Datasets added in schema 1.2 declare it; the 1.1 datasets are unchanged, so their consumers are too.
 NE.SCHEMAS = {hardware: '1.2', poe: '1.2'};
-NE.VERSION = '2.4.1';  // The root VERSION file; tests/unit/test_native_templates.py checks it.
+NE.VERSION = '2.4.2';  // The root VERSION file; tests/unit/test_native_templates.py checks it.
 NE.FAILED = '__NE_COLLECTION_FAILED__';
 NE.UPTIME = '1.3.6.1.2.1.1.3.0';
 // Zabbix stores at most 65,535 bytes of one text value and cuts the rest, which leaves invalid JSON. The stored form
@@ -45,6 +45,7 @@ NE.BRIDGE_PORT_IFINDEX = '1.3.6.1.2.1.17.1.4.1.2';
 // Parses Zabbix walk[] output: one "OID = TYPE: value" entry per line, numeric
 // OIDs and enums, quoted STRING values (which may span lines), and unquoted
 // Hex-STRING values (which net-snmp may wrap onto continuation lines).
+// Zabbix walks with -Ot, so TimeTicks alone print as a bare, untyped number.
 NE.parseWalk = function (text) {
     var rows = {}, order = [], pos = 0, len = text.length;
     var head = /^\.?([0-9]+(?:\.[0-9]+)*) = (?:([A-Za-z0-9-]+): ?)?/;
@@ -89,6 +90,7 @@ NE.parseWalk = function (text) {
             var end = value.length;
             while (end > 0 && NE.isSpace(value.charCodeAt(end - 1))) { end--; }
             if (end < value.length) { value = value.substring(0, end); }
+            if (!m[2] && /^[0-9]+$/.test(value)) { type = 'Timeticks'; }
         }
         if (/^No (Such|more) /.test(value)) { type = 'MISSING'; }
         if (!rows.hasOwnProperty(oid)) { order.push(oid); }
