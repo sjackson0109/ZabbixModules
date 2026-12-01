@@ -23,6 +23,7 @@ zabbix_export:
       history: '0'
       value_type: TEXT
       trends: '0'
+      timeout: '{$NE.SNMP.TIMEOUT}'
       description: Input for the canonical normaliser only; not stored. A timeout or SNMP error becomes a failed attempt instead of making the dataset silently disappear.
       preprocessing:
       - type: CHECK_NOT_SUPPORTED
@@ -954,6 +955,7 @@ zabbix_export:
       history: '0'
       value_type: TEXT
       trends: '0'
+      timeout: '{$NE.SNMP.TIMEOUT}'
       description: Input for the canonical normaliser only; not stored. A timeout or SNMP error becomes a failed attempt instead of making the dataset silently disappear.
       preprocessing:
       - type: CHECK_NOT_SUPPORTED
@@ -1896,6 +1898,7 @@ zabbix_export:
       history: '0'
       value_type: TEXT
       trends: '0'
+      timeout: '{$NE.SNMP.TIMEOUT}'
       description: Input for the canonical normaliser only; not stored. A timeout or SNMP error becomes a failed attempt instead of making the dataset silently disappear.
       preprocessing:
       - type: CHECK_NOT_SUPPORTED
@@ -2838,6 +2841,7 @@ zabbix_export:
       history: '0'
       value_type: TEXT
       trends: '0'
+      timeout: '{$NE.SNMP.TIMEOUT}'
       description: Input for the canonical normaliser only; not stored. A timeout or SNMP error becomes a failed attempt instead of making the dataset silently disappear.
       preprocessing:
       - type: CHECK_NOT_SUPPORTED
@@ -3864,6 +3868,7 @@ zabbix_export:
       history: '0'
       value_type: TEXT
       trends: '0'
+      timeout: '{$NE.SNMP.TIMEOUT}'
       description: Input for the canonical normaliser only; not stored. A timeout or SNMP error becomes a failed attempt instead of making the dataset silently disappear.
       preprocessing:
       - type: CHECK_NOT_SUPPORTED
@@ -4745,6 +4750,7 @@ zabbix_export:
       history: '0'
       value_type: TEXT
       trends: '0'
+      timeout: '{$NE.SNMP.TIMEOUT}'
       description: Input for the canonical normaliser only; not stored. A timeout or SNMP error becomes a failed attempt instead of making the dataset silently disappear.
       preprocessing:
       - type: CHECK_NOT_SUPPORTED
@@ -5721,6 +5727,7 @@ zabbix_export:
       history: '0'
       value_type: TEXT
       trends: '0'
+      timeout: '{$NE.SNMP.TIMEOUT}'
       description: Input for the canonical normaliser only; not stored. A timeout or SNMP error becomes a failed attempt instead of making the dataset silently disappear.
       preprocessing:
       - type: CHECK_NOT_SUPPORTED
@@ -6666,6 +6673,7 @@ zabbix_export:
       history: '0'
       value_type: TEXT
       trends: '0'
+      timeout: '{$NE.SNMP.TIMEOUT}'
       description: Input for the canonical normaliser only; not stored. A timeout or SNMP error becomes a failed attempt instead of making the dataset silently disappear.
       preprocessing:
       - type: CHECK_NOT_SUPPORTED
@@ -7640,6 +7648,7 @@ zabbix_export:
       history: '0'
       value_type: TEXT
       trends: '0'
+      timeout: '{$NE.SNMP.TIMEOUT}'
       description: Input for the canonical normaliser only; not stored. A timeout or SNMP error becomes a failed attempt instead of making the dataset silently disappear.
       preprocessing:
       - type: CHECK_NOT_SUPPORTED
@@ -8653,6 +8662,7 @@ zabbix_export:
       history: '0'
       value_type: TEXT
       trends: '0'
+      timeout: '{$NE.SNMP.TIMEOUT}'
       description: Input for the canonical normaliser only; not stored. A timeout or SNMP error becomes a failed attempt instead of making the dataset silently disappear.
       preprocessing:
       - type: CHECK_NOT_SUPPORTED
@@ -9796,6 +9806,7 @@ zabbix_export:
       history: '0'
       value_type: TEXT
       trends: '0'
+      timeout: '{$NE.SNMP.TIMEOUT}'
       description: Input for the canonical normaliser only; not stored. A timeout or SNMP error becomes a failed attempt instead of making the dataset silently disappear.
       preprocessing:
       - type: CHECK_NOT_SUPPORTED
@@ -10808,6 +10819,7 @@ zabbix_export:
       history: '0'
       value_type: TEXT
       trends: '0'
+      timeout: '{$NE.SNMP.TIMEOUT}'
       description: Input for the canonical normaliser only; not stored. A timeout or SNMP error becomes a failed attempt instead of making the dataset silently disappear.
       preprocessing:
       - type: CHECK_NOT_SUPPORTED
@@ -12723,6 +12735,9 @@ zabbix_export:
     - macro: '{$NE.SNAPSHOT.HISTORY}'
       value: 2d
       description: How long JSON snapshots and attempt receipts are kept. The frontend reads the latest two; keep it well above {$NE.HEARTBEAT}.
+    - macro: '{$NE.SNMP.TIMEOUT}'
+      value: 10s
+      description: 'Timeout of each SNMP walk (1s to 600s). Zabbix 7.4.16, 7.0.32 and earlier end a walk after six timeouts in total, even while the device is answering (ZBX-27224), so this limits how long a walk can take: 10s allows a minute. Raise it on a host whose large walks report partial data received and timed out; lower it to give up sooner on a device that does not answer.'
     - macro: '{$NE.STP.INTERVAL}'
       value: 5m
       description: Polling interval for stp.

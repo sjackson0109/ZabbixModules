@@ -209,10 +209,12 @@ def octets(tag: str, value: str) -> str:
     return value
 
 
-def run_normaliser(raw_key: str, walk: Path) -> dict:
+def run_normaliser(raw_key: str, walk: Path, template: str | None = None) -> dict:
+    """The envelope the producer emits for this walk; with a template, walking only what that template walks."""
     if shutil.which("node") is None:
         raise UsageError("Node.js is required to replay a walk through the native normalisers.")
-    out = subprocess.run(["node", str(RUNNER), raw_key, str(walk)], check=True, capture_output=True, text=True)
+    out = subprocess.run(["node", str(RUNNER), raw_key, str(walk)] + (["--template", template] if template else []),
+                         check=True, capture_output=True, text=True)
     return json.loads(out.stdout)
 
 
@@ -297,7 +299,7 @@ def classify(walk: Path, template: str = DEFAULT_TEMPLATE, public: bool = False)
     envelopes, datasets = {}, {}
     for name, entry in template_producers(template).items():
         if walked(entry, manifest):
-            envelopes[name] = run_normaliser(entry["raw_key"], walk)
+            envelopes[name] = run_normaliser(entry["raw_key"], walk, template)
             datasets[name] = dataset_outcome(envelopes[name])
             if public and datasets[name]["status"] == "unsupported":
                 datasets[name] = dict(NOT_WALKED)

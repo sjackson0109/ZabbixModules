@@ -55,6 +55,15 @@ def belongs(entry: dict, template: str) -> bool:
     return template not in entry.get("exclude_templates", [])
 
 
+def walking(entry: dict, profile: dict) -> dict:
+    """A producer as one template runs it: its walk less the template's omit_oids (datasets.json says why for each).
+    tests/js/run_normaliser.cjs --template and qualify.py apply the same rule."""
+    omit = profile.get("omit_oids", [])
+    if not any(oid in omit for oid in entry["walk"]):
+        return entry
+    return {**entry, "walk": [oid for oid in entry["walk"] if oid not in omit]}
+
+
 def collection_failure(walk: list[str]) -> list[dict]:
     """The raw walk item's "Check for not supported value" steps, first match wins. Each turns Zabbix's error into a
     fixed value: the failure marker, a class and, for a walk that stopped part-way, which of the walk's own OIDs it

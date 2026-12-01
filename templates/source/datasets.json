@@ -1,5 +1,5 @@
 {
-  "comment": "Single source for the native SNMP templates and producers: the template generator, the Node tests and qualify.py read this file. Each raw walk includes the join columns its normaliser needs. A producer with a templates list belongs to those templates only; one without belongs to every template that has its component, except those in its exclude_templates list (templates with a vendor producer of their own for that dataset). A template's component_descriptions replace the generator's description of a component where the template reads it from other MIBs.",
+  "comment": "Single source for the native SNMP templates and producers: the template generator, the Node tests and qualify.py read this file. Each raw walk includes the join columns its normaliser needs. A producer with a templates list belongs to those templates only; one without belongs to every template that has its component, except those in its exclude_templates list (templates with a vendor producer of their own for that dataset). A template's component_descriptions replace the generator's description of a component where the template reads it from other MIBs. A template's omit_oids are left out of every walk it makes, with the reason in its comment.",
   "templates": [
     {
       "template": "ne__generic_switch", "name": "Network Explorer - Generic Switch",
@@ -10,12 +10,18 @@
     },
     {
       "template": "ne_cisco_small_business_switch", "name": "Network Explorer - Cisco Small Business Switch",
+      "comment": "RADLAN firmware fills ifStackTable with every VLAN interface over every port and LAG it carries, and never puts a port-channel above its members (every one of the 14 RADLAN captures in tests/fixtures/qualification), so neither the LAG nor the interface normaliser can use it. On a large switch it is most of both walks (13,392 of the SG350XG-24F's 15,445 LAG rows), and Zabbix up to 7.4.16 and 7.0.32 ends a walk after six timeouts in total (ZBX-27224), so the LAG and inventory walks failed. omit_oids leaves it out.",
+      "omit_oids": ["1.3.6.1.2.1.31.1.2.1.3"],
+      "component_descriptions": {"LAG": "Link aggregation bundles and members (IEEE8023-LAG-MIB)."},
       "components": ["Base", "Interfaces", "Port Capability", "LLDP", "VLAN", "STP", "LAG", "Hardware Health", "PoE"],
       "disabled": ["Port Capability"], "dashboard": true,
       "description": "Link this one template, instead of the Generic Switch, to a Cisco Small Business or Catalyst 1200/1300 switch on the 350-class firmware: SG350, SG350X, SG350XG, CBS350, C1200 and C1300. It collects everything the Generic Switch does, plus hardware health from the CISCOSB MIBs: CPU, temperature against the unit's own thresholds, and fans and power supplies per stack unit. Its PoE ports are named after their interfaces and report the power each one delivers (CISCOSB-POE-MIB). Port capability is included but disabled, because these models do not implement MAU-MIB. The qualification matrix (docs/qualification/MATRIX.md) lists the models and firmware this has been tested on."
     },
     {
       "template": "ne_cisco_sg300_switch", "name": "Network Explorer - Cisco SG300 Switch",
+      "comment": "RADLAN firmware fills ifStackTable with every VLAN interface over every port and LAG it carries, and never puts a port-channel above its members (every one of the 14 RADLAN captures in tests/fixtures/qualification), so neither the LAG nor the interface normaliser can use it. On a large switch it is most of both walks (13,392 of the SG350XG-24F's 15,445 LAG rows), and Zabbix up to 7.4.16 and 7.0.32 ends a walk after six timeouts in total (ZBX-27224), so the LAG and inventory walks failed. omit_oids leaves it out.",
+      "omit_oids": ["1.3.6.1.2.1.31.1.2.1.3"],
+      "component_descriptions": {"LAG": "Link aggregation bundles and members (IEEE8023-LAG-MIB)."},
       "components": ["Base", "Interfaces", "Port Capability", "LLDP", "VLAN", "STP", "LAG", "Hardware Health", "PoE"],
       "disabled": ["Port Capability"], "dashboard": true,
       "description": "Link this one template, instead of the Generic Switch, to a Cisco SG300 switch on firmware 1.4. It collects everything the Generic Switch does, plus hardware health from the CISCOSB MIBs in their older 14-column layout: CPU, temperature, fans and power supplies. Its PoE ports are named after their interfaces and report the power each one delivers (CISCOSB-POE-MIB). Port capability is included but disabled, because the SG300 does not implement MAU-MIB. The qualification matrix (docs/qualification/MATRIX.md) lists the models and firmware this has been tested on."
@@ -61,6 +67,9 @@
     },
     {
       "template": "ne_dell_x_series_switch", "name": "Network Explorer - Dell X Series Switch",
+      "comment": "RADLAN firmware fills ifStackTable with every VLAN interface over every port and LAG it carries, and never puts a port-channel above its members (every one of the 14 RADLAN captures in tests/fixtures/qualification), so neither the LAG nor the interface normaliser can use it. On a large switch it is most of both walks (13,392 of the SG350XG-24F's 15,445 LAG rows), and Zabbix up to 7.4.16 and 7.0.32 ends a walk after six timeouts in total (ZBX-27224), so the LAG and inventory walks failed. omit_oids leaves it out.",
+      "omit_oids": ["1.3.6.1.2.1.31.1.2.1.3"],
+      "component_descriptions": {"LAG": "Link aggregation bundles and members (IEEE8023-LAG-MIB)."},
       "components": ["Base", "Interfaces", "Port Capability", "LLDP", "VLAN", "STP", "LAG", "Hardware Health", "PoE"],
       "disabled": ["Port Capability"], "dashboard": true,
       "description": "Link this one template, instead of the Generic Switch, to a Dell Networking X-Series switch (RADLAN-based firmware). The X1052 has been tested; other X-Series models use the same MIBs but are unqualified. It collects everything the Generic Switch does, plus hardware health from the RADLAN and Dell-Vendor MIBs: overall status, CPU, temperature, fans and power supplies. Port capability is included but disabled, because these models do not implement MAU-MIB. The qualification matrix (docs/qualification/MATRIX.md) lists the models and firmware this has been tested on."

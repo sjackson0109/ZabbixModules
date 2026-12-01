@@ -2,7 +2,10 @@
 // Runs a native-template normaliser exactly as Zabbix would: the composed
 // preprocessing script (templates/source) receives walk[] text as `value`.
 //
-//   node tests/js/run_normaliser.cjs <raw_key> <file.snmprec|file.walk> [--walk-only]
+//   node tests/js/run_normaliser.cjs <raw_key> <file.snmprec|file.walk> [--walk-only] [--template <name>]
+//
+// With --template, the producer is the one that template holds, walking what it walks: its datasets.json walk
+// less the template's omit_oids (templates/_common.py walking()). Without it, the first producer with that key.
 //
 // A .snmprec file is first rendered the way Zabbix prints walk[] output, so
 // captured device walks and synthetic fixtures can be replayed directly.
@@ -30,12 +33,21 @@ if (process.env.NE_TEST_NOW) {
 // Network Explorer producers (run through NE.run), then Wi-Fi Explorer producers (run through WE.run).
 const MANIFESTS = [[path.join(SOURCE, 'datasets.json'), 'NE.run'], [path.join(SOURCE, 'wifi', 'datasets.json'), 'WE.run']];
 
-function datasetFor(rawKey) {
+// The generator's membership rule (templates/_common.py belongs()).
+function belongs(entry, template) {
+  return entry.templates ? entry.templates.includes(template) : !(entry.exclude_templates || []).includes(template);
+}
+
+function datasetFor(rawKey, template) {
   for (const [file, runner] of MANIFESTS) {
-    const entry = JSON.parse(fs.readFileSync(file, 'utf8')).datasets.find((d) => d.raw_key === rawKey);
-    if (entry) return { ...entry, runner };
+    const manifest = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const entry = manifest.datasets.find((d) => d.raw_key === rawKey && (!template || belongs(d, template)));
+    if (!entry) continue;
+    const profile = template ? (manifest.templates || []).find((p) => p.template === template) : null;
+    const omit = (profile && profile.omit_oids) || [];
+    return { ...entry, walk: entry.walk.filter((oid) => !omit.includes(oid)), runner };
   }
-  throw new Error(`unknown raw key ${rawKey}`);
+  throw new Error(`unknown raw key ${rawKey}` + (template ? ` in ${template}` : ''));
 }
 
 // Same composition as templates/generate_snmp.py and templates/generate_wifi.py.
@@ -113,8 +125,8 @@ function walkText(snmprec, roots) {
   return out.join('\n');
 }
 
-function run(rawKey, file) {
-  const entry = datasetFor(rawKey);
+function run(rawKey, file, template) {
+  const entry = datasetFor(rawKey, template);
   const text = fs.readFileSync(file, 'utf8');
   const value = file.endsWith('.snmprec') ? walkText(text, entry.walk) : text;
   // eslint-disable-next-line no-new-func
@@ -124,7 +136,11 @@ function run(rawKey, file) {
 module.exports = { compose, datasetFor, walkText, run };
 
 if (require.main === module) {
-  const [rawKey, file, flag] = process.argv.slice(2);
-  const { value, output } = run(rawKey, file);
+  const args = process.argv.slice(2);
+  const at = args.indexOf('--template');
+  const template = at >= 0 ? args.splice(at, 2)[1] : undefined;
+  if (at >= 0 && !template) throw new Error('--template needs a template name');
+  const [rawKey, file, flag] = args;
+  const { value, output } = run(rawKey, file, template);
   process.stdout.write(flag === '--walk-only' ? value + '\n' : output + '\n');
 }

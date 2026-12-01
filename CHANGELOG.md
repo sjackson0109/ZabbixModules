@@ -4,6 +4,22 @@ All notable changes are recorded here. Versions follow [Semantic Versioning](htt
 
 ## [Unreleased]
 
+### Added
+- `{$NE.SNMP.TIMEOUT}` (10s), the timeout of every switch walk. It is on every Network Explorer template, and on the LLDP walk of the per-AP Wi-Fi templates. Zabbix 7.4.16, 7.0.32 and earlier count a walk's five retries across the whole walk, not per request ([ZBX-27224](https://support.zabbix.com/browse/ZBX-27224), fixed for 7.4.17 and 7.0.33). So a walk ends after six timeouts in total, even while the switch is answering: 18 s at Zabbix's 3s default, and a minute at 10s.
+  - Raise the macro on a host whose walks fail with `walk_partial`, or lower it to give up sooner on devices that do not answer.
+  - Lab-checked on Zabbix 7.0.20 and 7.4.3. The templates import with it, and a host value of 2s or 6s made a walk to an address that never answers fail after about 6 × 2 s or 6 × 6 s.
+
+### Changed
+- Switch walks no longer use the proxy's or server's SNMP agent timeout. **If you raised that timeout above 10s for Network Explorer, set `{$NE.SNMP.TIMEOUT}` to the same value when you upgrade.** Set it globally (Administration → General → Macros) or on those hosts; otherwise their walks get less time than before. A server or proxy raised to 10s only for Network Explorer can go back to its default. Wi-Fi Explorer's own walks still use the proxy's timeout.
+- `tests/js/run_normaliser.cjs --template <name>` and `qualify.py classify` now replay a capture with the walk that template makes.
+
+### Fixed
+- On large Cisco Small Business switches, the LAG and interface inventory datasets failed with `walk_partial` at OID `1.3.6.1.2.1.31.1.2.1.3` (ifStackTable). On a 7.4.16 test server, 25 of 280 of these walks across seven SG350X and SG350XG switches ran out of time at exactly 6 × the timeout, with the switch still answering every request.
+  - **Why the walk was so long:** RADLAN firmware fills ifStackTable with every VLAN interface over every port and LAG. That is 13,392 of the SG350XG-24F's 15,445 LAG rows. It never puts a port-channel above its members, so neither the LAG nor the interface normaliser could use it.
+  - **The fix:** the Cisco Small Business, SG300 and Dell X Series templates leave ifStackTable out of those two walks. On the SG350XG-24F capture, the LAG walk drops from about 1,548 requests to 208, and the inventory walk from 1,743 to 403. At the 0.07–0.15 s per request measured on the test server, that inventory walk still takes about 30–60 s, so the largest of these switches may need `{$NE.SNMP.TIMEOUT}` above 10s.
+  - **What changes in the data:** on all 14 RADLAN captures, the LAGs and their members come out unchanged. The only other change is on the SG300 capture: 8 ports in a single VLAN no longer give that VLAN's interface as `stack_parent_uid`, a field meant for a LAG or sub-interface parent.
+  - The other templates still walk ifStackTable: on Catalyst it is how port-channel members are found.
+
 ## [2.4.2] - 2026-11-30
 
 ### Fixed
