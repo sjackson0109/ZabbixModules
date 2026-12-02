@@ -4,6 +4,8 @@ All notable changes are recorded here. Versions follow [Semantic Versioning](htt
 
 ## [Unreleased]
 
+## [2.5.0] - 2026-12-02
+
 ### Added
 - `{$NE.SNMP.TIMEOUT}` (10s), the timeout of every switch walk. It is on every Network Explorer template, and on the LLDP walk of the per-AP Wi-Fi templates. Zabbix 7.4.16, 7.0.32 and earlier count a walk's five retries across the whole walk, not per request ([ZBX-27224](https://support.zabbix.com/browse/ZBX-27224), fixed for 7.4.17 and 7.0.33). So a walk ends after six timeouts in total, even while the switch is answering: 18 s at Zabbix's 3s default, and a minute at 10s.
   - Raise the macro on a host whose walks fail with `walk_partial`, or lower it to give up sooner on devices that do not answer.
