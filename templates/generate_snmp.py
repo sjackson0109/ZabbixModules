@@ -92,6 +92,19 @@ STORAGE_MACROS = [
                     "well above {$NE.HEARTBEAT}."},
     {"macro": TRENDS, "value": "180d", "description": "How long hourly trends of readings are kept."},
 ]
+# Every walk's own timeout, instead of the server's or proxy's SNMP agent timeout (3s by default). Zabbix up to 7.4.16
+# and 7.0.32 counts a walk's five retries across the whole walk, not per request: a walk ends after six timeouts in
+# total even while the device is answering (ZBX-27224, fixed for 7.4.17 and 7.0.33). At 3s a large switch's
+# inventory walk was cut off at 18 s.
+SNMP_TIMEOUT = "{$NE.SNMP.TIMEOUT}"
+COLLECTION_MACROS = [
+    {"macro": SNMP_TIMEOUT, "value": "10s",
+     "description": "Timeout of each SNMP walk (1s to 600s). Zabbix 7.4.16, 7.0.32 and earlier end a walk after six "
+                    "timeouts in total, even while the device is answering (ZBX-27224), so this limits how long a walk "
+                    "can take: 10s allows a minute. Raise it on a host whose large walks report partial data received "
+                    "and timed out; lower it to give up sooner on a device that does not answer."},
+]
+TEMPLATE_MACROS = STORAGE_MACROS + COLLECTION_MACROS
 # Row fields that would change on every poll, made stable for storage. Times the device reports relative to its own
 # uptime (a port's last change, the device's uptime, the last spanning-tree change) are stored as absolute times
 # rounded to the minute, which the frontend turns back into the canonical fields; readings are left to numeric items.
@@ -178,8 +191,9 @@ def manifest() -> list[dict]:
 
 def producers(profile: dict, component: str, entries: list[dict]) -> list[dict]:
     """A component's producers in one template (_common.belongs): those that list this one, and those without a
-    templates list that do not exclude it."""
-    return [e for e in entries if e["template"] == component and _common.belongs(e, profile["template"])]
+    templates list that do not exclude it. Each walks what it lists, less the template's omit_oids."""
+    return [_common.walking(e, profile) for e in entries
+            if e["template"] == component and _common.belongs(e, profile["template"])]
 
 
 def compose(entry: dict) -> str:
@@ -249,7 +263,7 @@ def raw_item(entry: dict) -> dict:
                                          f"{SNMP_OID_LIMIT}. Walk whole tables instead of listing their columns.")
     return {"uuid": uid("item:" + entry["raw_key"]), "name": f"Raw SNMP walk: {producer(entry)}",
             "type": "SNMP_AGENT", "snmp_oid": walk, "key": entry["raw_key"], "delay": entry["interval_macro"],
-            "history": "0", "value_type": "TEXT", "trends": "0",
+            "history": "0", "value_type": "TEXT", "trends": "0", "timeout": SNMP_TIMEOUT,
             "description": "Input for the canonical normaliser only; not stored. A timeout or SNMP error becomes "
                            "a failed attempt instead of making the dataset silently disappear.",
             "preprocessing": _common.collection_failure(entry["walk"]),
@@ -629,6 +643,9 @@ def build(version: str) -> dict:
         name = profile["template"]
         assert set(profile["components"]) <= known, profile["components"]
         assert set(profile.get("disabled", [])) <= set(profile["components"]), profile["disabled"]
+        walked = {oid for short in profile["components"] for e in producers({"template": name}, short, entries)
+                  for oid in e["walk"]}
+        assert set(profile.get("omit_oids", [])) <= walked, (name, "omit_oids names an OID none of its walks reads")
         _scope = profile.get("scope", name) + ":"
         items, discovery, macro_list, maps = [], [], [], {}
         status_owner = [c for c in profile["components"] if c not in LATER_COMPONENTS][-1]
@@ -666,7 +683,7 @@ def build(version: str) -> dict:
         if discovery:
             template["discovery_rules"] = discovery
         template["tags"] = [{"tag": "component", "value": "network-explorer"}]
-        template["macros"] = sorted(macro_list + [dict(m) for m in STORAGE_MACROS], key=lambda m: m["macro"])
+        template["macros"] = sorted(macro_list + [dict(m) for m in TEMPLATE_MACROS], key=lambda m: m["macro"])
         template["valuemaps"] = list(maps.values())
         if profile.get("dashboard"):
             template["dashboards"] = [host_dashboard()]
@@ -692,7 +709,7 @@ def embedded(template: str, scope: str, components: list[str]) -> dict:
             items += [i for e in mine for i in producer_items(e, template)] + extras(short, template, mine)
             macro_list += macros(mine, short)
             maps += valuemaps(short)
-        return {"items": items, "macros": macro_list + [dict(m) for m in STORAGE_MACROS], "valuemaps": maps}
+        return {"items": items, "macros": macro_list + [dict(m) for m in TEMPLATE_MACROS], "valuemaps": maps}
     finally:
         _scope = ""
 

@@ -79,10 +79,12 @@ def owner(raw_key: str) -> dict:
 def observe(raw_key: str, fixture: str | Path, template: str | None = None) -> str:
     """A walk's unstored canonical envelope, as the template's ne.normalised[<producer>] item produces it."""
     path = fixture if isinstance(fixture, Path) else FIXTURES / fixture
-    walk = subprocess.run(["node", str(ROOT / "tests/js/run_normaliser.cjs"), raw_key, str(path), "--walk-only"],
+    holder = templates()[template] if template else owner(raw_key)
+    # The walk that template makes: its omit_oids are never walked.
+    walk = subprocess.run(["node", str(ROOT / "tests/js/run_normaliser.cjs"), raw_key, str(path), "--walk-only",
+                           "--template", holder["template"]],
                           text=True, capture_output=True, check=True).stdout.rstrip("\n")
     key = GEN.normalised_key(entry_for(raw_key))
-    holder = templates()[template] if template else owner(raw_key)
     item = next(i for i in holder["items"] if i["key"] == key)
     return apply(item["preprocessing"], walk)
 
@@ -187,22 +189,78 @@ def test_one_flat_template_per_device_type_owns_every_dataset():
 
 
 def test_raw_walks_are_not_stored_and_turn_errors_into_failed_attempts():
-    for entry in GEN.manifest():
-        item = next(i for i in all_items() if i["key"] == entry["raw_key"])
-        assert item["type"] == "SNMP_AGENT" and item["history"] == "0"
-        assert item["snmp_oid"] == "walk[" + ",".join(entry["walk"]) + "]"
-        steps = item["preprocessing"]
-        assert all(s["type"] == "CHECK_NOT_SUPPORTED" and s["error_handler"] == "CUSTOM_VALUE" for s in steps)
-        assert steps[-1] == {"type": "CHECK_NOT_SUPPORTED", "parameters": ["-1"],
-                             "error_handler": "CUSTOM_VALUE", "error_handler_params": GEN.FAILED}
-        for step in steps:
-            # A fixed value: the marker, a known class and only the walk's own OIDs, never a capture of Zabbix's text.
-            value = step["error_handler_params"].split(" ")
-            assert value[0] == GEN.FAILED and "\\" not in step["error_handler_params"], step
-            assert value[1:] in ([], ["walk_oid_loop"], ["snmp_error"], ["walk_partial"]) \
-                or (value[1] == "walk_partial" and value[2:] in [[oid] for oid in entry["walk"]]), step
-        assert {s["error_handler_params"].split(" ")[2] for s in steps
-                if len(s["error_handler_params"].split(" ")) == 3} == set(entry["walk"]), entry["raw_key"]
+    profiles = {p["template"]: p for p in GEN.PROFILES}
+    checked = set()
+    for name, template in templates().items():
+        omit = profiles[name].get("omit_oids", [])
+        for item in template["items"]:
+            if item["type"] != "SNMP_AGENT":
+                continue
+            entry = next(e for e in GEN.manifest() if e["raw_key"] == item["key"] and GEN._common.belongs(e, name))
+            walk = [oid for oid in entry["walk"] if oid not in omit]
+            checked.add(entry["raw_key"])
+            assert item["history"] == "0" and item["timeout"] == GEN.SNMP_TIMEOUT, (name, item["key"])
+            assert item["snmp_oid"] == "walk[" + ",".join(walk) + "]", (name, item["key"])
+            steps = item["preprocessing"]
+            assert all(s["type"] == "CHECK_NOT_SUPPORTED" and s["error_handler"] == "CUSTOM_VALUE" for s in steps)
+            assert steps[-1] == {"type": "CHECK_NOT_SUPPORTED", "parameters": ["-1"],
+                                 "error_handler": "CUSTOM_VALUE", "error_handler_params": GEN.FAILED}
+            for step in steps:
+                # A fixed value: the marker, a known class and only the walk's own OIDs, never a capture of Zabbix's text.
+                value = step["error_handler_params"].split(" ")
+                assert value[0] == GEN.FAILED and "\\" not in step["error_handler_params"], step
+                assert value[1:] in ([], ["walk_oid_loop"], ["snmp_error"], ["walk_partial"]) \
+                    or (value[1] == "walk_partial" and value[2:] in [[oid] for oid in walk]), step
+            assert {s["error_handler_params"].split(" ")[2] for s in steps
+                    if len(s["error_handler_params"].split(" ")) == 3} == set(walk), (name, item["key"])
+    assert checked == {e["raw_key"] for e in GEN.manifest()}
+
+
+RADLAN = ("ne_cisco_small_business_switch", "ne_cisco_sg300_switch", "ne_dell_x_series_switch")
+IF_STACK = "1.3.6.1.2.1.31.1.2.1.3"
+
+
+def test_radlan_templates_do_not_walk_if_stack():
+    # RADLAN's ifStackTable is every VLAN over every port and LAG: 13,392 of an SG350XG-24F's 15,445 LAG rows. No row
+    # puts a port-channel above its members, so it only made the LAG and inventory walks too long to finish.
+    for name, template in templates().items():
+        walks = {i["key"]: i["snmp_oid"] for i in template["items"] if i["type"] == "SNMP_AGENT"}
+        stacked = {key for key, oid in walks.items() if IF_STACK in oid[len("walk["):-1].split(",")}
+        if name in RADLAN:
+            assert not stacked and {"ne.raw.lag", "ne.raw.if.inventory"} <= set(walks), name
+        elif name.startswith("ne_cisco_catalyst"):
+            assert stacked == {"ne.raw.lag.cisco", "ne.raw.if.inventory.cisco"}, name
+        else:
+            assert stacked == {"ne.raw.lag", "ne.raw.if.inventory"}, name
+
+
+def test_omit_oids_must_name_a_walked_oid():
+    profile = dict(GEN.PROFILES[1], omit_oids=["1.3.6.1.2.1.99"])
+    original = GEN.PROFILES[:]
+    GEN.PROFILES[1:2] = [profile]
+    try:
+        with pytest.raises(AssertionError, match="omit_oids"):
+            GEN.build("7.0")
+    finally:
+        GEN.PROFILES[:] = original
+
+
+@pytest.mark.parametrize("version", VERSIONS)
+def test_every_walk_has_the_snmp_timeout_macro(version):
+    # Zabbix up to 7.4.16 and 7.0.32 ends a walk after six timeouts in total (ZBX-27224); the server's 3s default cut
+    # a large switch's inventory walk off at 18 s. Each NE walk takes its timeout from {$NE.SNMP.TIMEOUT} instead,
+    # and every template that uses the macro defines it, Wi-Fi templates embedding NE's LLDP walk included.
+    seen = 0
+    for path in sorted((ROOT / "templates" / "native" / version).glob("*.yaml")):
+        for template in yaml.safe_load(path.read_text(encoding="utf-8"))["zabbix_export"]["templates"]:
+            macros = {m["macro"]: m["value"] for m in template.get("macros", [])}
+            for item in template["items"]:
+                if item["key"].startswith("ne.raw."):
+                    seen += 1
+                    assert item["timeout"] == "{$NE.SNMP.TIMEOUT}", (path.name, item["key"])
+                if item.get("timeout") == "{$NE.SNMP.TIMEOUT}":
+                    assert macros.get("{$NE.SNMP.TIMEOUT}") == "10s", path.name
+    assert seen
 
 
 def not_supported(steps: list[dict], error: str) -> str:
@@ -565,3 +623,46 @@ def test_every_snmp_oid_fits_zabbix():
                     checked += 1
                     assert len(item["snmp_oid"]) <= GEN.SNMP_OID_LIMIT == 512, (path.name, item["key"], len(item["snmp_oid"]))
     assert checked
+
+
+def radlan_captures() -> list[tuple[Path, str]]:
+    """Every RADLAN capture with the template it takes (docs/qualification/MATRIX.md)."""
+    found = []
+    for path in sorted(CAPTURES.glob("*/capture.snmprec")):
+        name = path.parent.name
+        if name.startswith(("cisco-c1200", "cisco-c1300", "cisco-cbs350", "cisco-sg350")):
+            found.append((path, "ne_cisco_small_business_switch"))
+        elif name.startswith("cisco-sg300"):
+            found.append((path, "ne_cisco_sg300_switch"))
+        elif name.startswith("dell-x"):
+            found.append((path, "ne_dell_x_series_switch"))
+    return found
+
+
+def replay(raw_key: str, path: Path, template: str | None) -> dict:
+    """The envelope with a fixed clock, so two replays differ only in what they walked."""
+    import os
+    env = dict(os.environ, NE_TEST_NOW="1764547200000")
+    out = subprocess.run(["node", str(ROOT / "tests/js/run_normaliser.cjs"), raw_key, str(path)]
+                         + (["--template", template] if template else []),
+                         text=True, capture_output=True, check=True, env=env).stdout
+    return {k: v for k, v in json.loads(out).items() if k != "generation_id"}
+
+
+def test_radlan_output_is_unchanged_without_if_stack():
+    # Leaving ifStackTable out of the RADLAN walks loses nothing: LAGs and their members come out the same on every
+    # RADLAN capture. The only inventory change is stack_parent_uid on a port in exactly one VLAN, which named that VLAN's
+    # interface; the field is for a LAG or sub-interface parent, and a VLAN is neither.
+    if shutil.which("node") is None:
+        pytest.skip("Node is needed to replay captures")
+    captures = radlan_captures()
+    assert len(captures) == 14
+    for path, template in captures:
+        assert replay("ne.raw.lag", path, None) == replay("ne.raw.lag", path, template), path.parent.name
+        before, after = replay("ne.raw.if.inventory", path, None), replay("ne.raw.if.inventory", path, template)
+        types = {row["uid"]: row["type"] for row in before["data"]}
+        for row in before["data"]:
+            if row["stack_parent_uid"] is not None:
+                assert types[row["stack_parent_uid"]] == 53, (path.parent.name, row["uid"])
+                row["stack_parent_uid"] = None
+        assert before == after, path.parent.name
